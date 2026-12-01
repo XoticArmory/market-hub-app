@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   FileText, File, FileSpreadsheet, Presentation, Upload, Trash2,
   Download, FolderOpen, Plus, X, Loader2, Copy, Check, Lock, Image,
-  Search, Crown, Eye, ExternalLink,
+  Search, Crown, Eye, ExternalLink, Calculator,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
@@ -165,6 +165,280 @@ function TextPreview({ url }: { url: string }) {
   return <pre className="whitespace-pre-wrap break-words text-sm bg-muted/40 rounded-xl p-4 overflow-auto max-h-[65vh]">{text}</pre>;
 }
 
+function fmtMoney(n: number): string {
+  const sign = n < 0 ? "-" : "";
+  return `${sign}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function parseMoney(value: string | undefined): number {
+  if (!value) return 0;
+  const n = parseFloat(value.replace(/[$,]/g, "").trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+interface MarketReportSummary {
+  event: string;
+  dateLabel: string;
+  date: Date | null;
+  revenue: number;
+  grossProfit: number;
+  netProfit: number;
+  overhead: number;
+  itemsBrought: number;
+  itemsSold: number;
+  fileName: string;
+}
+
+// A market report CSV has the item table plus a Total Revenue footer.
+// Returns null for any other CSV.
+function parseMarketReport(text: string, fileName: string): MarketReportSummary | null {
+  const rows = parseCsv(text);
+  if (rows.length < 2) return null;
+  const header = rows[0].map(h => h.trim().toLowerCase());
+  const soldIdx = header.indexOf("qty sold");
+  const assignedIdx = header.indexOf("qty assigned");
+  if (header.indexOf("item name") === -1 || header.indexOf("revenue") === -1) return null;
+  let split = rows.length;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].length === 2 && rows.slice(i).every(r => r.length === 2)) { split = i; break; }
+  }
+  const body = rows.slice(1, split);
+  const footer = new Map(rows.slice(split).map(r => [r[0].trim(), r[1]?.trim() ?? ""]));
+  if (!footer.has("Total Revenue")) return null;
+  const dateRaw = footer.get("Date") ?? "";
+  const date = dateRaw ? new Date(dateRaw) : null;
+  const itemsSold = soldIdx === -1 ? 0 : body.reduce((s, r) => s + (parseFloat(r[soldIdx] ?? "") || 0), 0);
+  const itemsBrought = footer.has("Total Items Brought")
+    ? parseMoney(footer.get("Total Items Brought"))
+    : assignedIdx === -1 ? 0 : body.reduce((s, r) => s + (parseFloat(r[assignedIdx] ?? "") || 0), 0);
+  return {
+    event: footer.get("Event") || "Untitled event",
+    dateLabel: dateRaw || "No date",
+    date: date && !Number.isNaN(date.getTime()) ? date : null,
+    revenue: parseMoney(footer.get("Total Revenue")),
+    grossProfit: parseMoney(footer.get("Total Gross Profit")),
+    netProfit: parseMoney(footer.get("Total Net Profit")),
+    overhead: parseMoney(footer.get("Total Overhead")),
+    itemsBrought,
+    itemsSold,
+    fileName,
+  };
+}
+
+function downloadText(filename: string, text: string) {
+  const blob = new Blob([text], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+interface AnnualReportResult {
+  year: number;
+  reports: MarketReportSummary[];
+  skipped: { fileName: string; reason: string }[];
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  overhead: number;
+  netProfit: number;
+  itemsSold: number;
+}
+
+// Reads every market report CSV in the folder for the current year and
+// totals revenue, COGS and profit into a tax-ready summary.
+function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const year = new Date().getFullYear();
+  const [step, setStep] = useState<"confirm" | "working" | "done">("confirm");
+  const [result, setResult] = useState<AnnualReportResult | null>(null);
+
+  function close() { onOpenChange(false); setStep("confirm"); setResult(null); }
+
+  async function runReport() {
+    setStep("working");
+    const reports: MarketReportSummary[] = [];
+    const skipped: { fileName: string; reason: string }[] = [];
+    const csvFiles = files.filter(f => f.fileType === "text/csv");
+    for (const f of csvFiles) {
+      try {
+        const res = await fetch(f.fileUrl);
+        if (!res.ok) throw new Error("fetch failed");
+        const parsed = parseMarketReport(await res.text(), f.fileName);
+        if (!parsed) { skipped.push({ fileName: f.fileName, reason: "Not a market report" }); continue; }
+        if (!parsed.date) { skipped.push({ fileName: f.fileName, reason: "No usable date" }); continue; }
+        if (parsed.date.getFullYear() !== year) { skipped.push({ fileName: f.fileName, reason: `From ${parsed.date.getFullYear()}, not ${year}` }); continue; }
+        reports.push(parsed);
+      } catch {
+        skipped.push({ fileName: f.fileName, reason: "Couldn't read the file" });
+      }
+    }
+    reports.sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
+    const revenue = reports.reduce((s, r) => s + r.revenue, 0);
+    const grossProfit = reports.reduce((s, r) => s + r.grossProfit, 0);
+    const overhead = reports.reduce((s, r) => s + r.overhead, 0);
+    const netProfit = reports.reduce((s, r) => s + r.netProfit, 0);
+    setResult({
+      year,
+      reports,
+      skipped,
+      revenue,
+      cogs: revenue - grossProfit,
+      grossProfit,
+      overhead,
+      netProfit,
+      itemsSold: reports.reduce((s, r) => s + r.itemsSold, 0),
+    });
+    setStep("done");
+  }
+
+  function downloadReport() {
+    if (!result) return;
+    const lines: string[][] = [
+      ["Annual Report", String(result.year)],
+      ["Generated", new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })],
+      [],
+      ["Event", "Date", "Items Brought", "Items Sold", "Revenue", "COGS", "Overhead", "Gross Profit", "Net Profit"],
+      ...result.reports.map(r => [
+        r.event,
+        r.dateLabel,
+        String(r.itemsBrought),
+        String(r.itemsSold),
+        fmtMoney(r.revenue),
+        fmtMoney(r.revenue - r.grossProfit),
+        fmtMoney(r.overhead),
+        fmtMoney(r.grossProfit),
+        fmtMoney(r.netProfit),
+      ]),
+      [],
+      ["Total Revenue", fmtMoney(result.revenue)],
+      ["Total COGS", fmtMoney(result.cogs)],
+      ["Total Gross Profit", fmtMoney(result.grossProfit)],
+      ["Total Overhead", fmtMoney(result.overhead)],
+      ["Total Net Profit", fmtMoney(result.netProfit)],
+      ["Events Included", String(result.reports.length)],
+      ["Items Sold", String(result.itemsSold)],
+    ];
+    const csv = lines.map(row => row.map(c => (c.includes(",") || c.includes('"') ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n");
+    downloadText(`annual-report-${result.year}.csv`, csv);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={o => { if (!o) close(); }}>
+      <DialogContent className="sm:max-w-4xl rounded-2xl max-h-[90vh] overflow-y-auto" data-testid="dialog-annual-report">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 pr-8">
+            <Calculator className="w-5 h-5 text-primary" />Annual Report — {year}
+          </DialogTitle>
+        </DialogHeader>
+
+        {step === "confirm" && (
+          <div className="space-y-4 mt-2">
+            <p className="text-sm text-muted-foreground">
+              Continuing will read every market report CSV in your folder for <span className="font-semibold text-foreground">{year}</span>, add up the revenue, costs and profit from each event, and build a tax-ready summary. Nothing in your folder is changed or deleted. Reports from other years and files that aren&apos;t market reports are left out.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" className="rounded-xl" onClick={close}>Cancel</Button>
+              <Button className="rounded-xl gap-2" onClick={runReport} data-testid="button-annual-report-continue">
+                <Calculator className="w-4 h-4" />Continue
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {step === "working" && (
+          <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
+            <Loader2 className="w-5 h-5 animate-spin" />Adding up your {year} market reports…
+          </div>
+        )}
+
+        {step === "done" && result && (
+          <div className="space-y-5 mt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: "Total revenue", value: fmtMoney(result.revenue), good: true },
+                { label: "Cost of goods sold", value: fmtMoney(result.cogs) },
+                { label: "Gross profit", value: fmtMoney(result.grossProfit), good: true },
+                { label: "Overhead in reports", value: fmtMoney(result.overhead) },
+                { label: "Net profit", value: fmtMoney(result.netProfit), good: true },
+                { label: "Events included", value: String(result.reports.length), sub: `${result.itemsSold} items sold` },
+              ].map(card => (
+                <div key={card.label} className="rounded-xl bg-muted/40 p-3.5">
+                  <p className="text-xs text-muted-foreground">{card.label}</p>
+                  <p className={`text-lg font-bold ${card.good ? "text-green-700 dark:text-green-400" : ""}`}>{card.value}</p>
+                  {card.sub && <p className="text-xs text-muted-foreground">{card.sub}</p>}
+                </div>
+              ))}
+            </div>
+
+            {result.reports.length > 0 ? (
+              <div className="overflow-x-auto rounded-xl border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40">
+                      {["Event", "Date", "Sold", "Revenue", "COGS", "Overhead", "Gross profit", "Net profit"].map((h, i) => (
+                        <th key={h} className={`px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap ${i >= 2 ? "text-right" : "text-left"}`}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {result.reports.map((r, ri) => (
+                      <tr key={ri} className={`border-b last:border-0 ${ri % 2 === 1 ? "bg-muted/30" : ""}`}>
+                        <td className="px-3 py-2.5 font-medium whitespace-nowrap">{r.event}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">{r.dateLabel}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{r.itemsSold}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(r.revenue)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(r.revenue - r.grossProfit)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(r.overhead)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(r.grossProfit)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(r.netProfit)}</td>
+                      </tr>
+                    ))}
+                    <tr className="bg-muted/40 font-semibold">
+                      <td className="px-3 py-2.5" colSpan={2}>Year total</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{result.itemsSold}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.revenue)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.cogs)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.overhead)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.grossProfit)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.netProfit)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No market reports from {year} were found in your folder.</p>
+            )}
+
+            <div className="rounded-xl bg-muted/40 p-4 space-y-1.5 text-sm">
+              <p className="font-semibold">For your taxes</p>
+              <p className="text-muted-foreground">This gives you the Schedule&nbsp;C shape: gross receipts ({fmtMoney(result.revenue)}), cost of goods sold ({fmtMoney(result.cogs)}), gross profit ({fmtMoney(result.grossProfit)}) and net profit before other business expenses ({fmtMoney(result.netProfit)}).</p>
+              <p className="text-muted-foreground">What&apos;s not in here: booth fees, mileage, supplies and other business expenses aren&apos;t recorded in market reports, so they aren&apos;t subtracted. Cash sales only count if they were logged in the reports, and inventory still on hand at year-end isn&apos;t valued here.</p>
+            </div>
+
+            {result.skipped.length > 0 && (
+              <div>
+                <p className="text-sm font-semibold mb-1.5">Left out ({result.skipped.length})</p>
+                <ul className="text-sm text-muted-foreground space-y-1">
+                  {result.skipped.map((s, i) => <li key={i}><span className="truncate">{s.fileName}</span> — {s.reason}</li>)}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 flex-wrap">
+              <Button variant="outline" className="rounded-xl gap-2" onClick={downloadReport} disabled={result.reports.length === 0} data-testid="button-download-annual-report">
+                <Download className="w-4 h-4" />Download CSV
+              </Button>
+              <Button variant="outline" className="rounded-xl" onClick={close}>Close</Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function FilePreview({ file }: { file: UserFile }) {
   const kind = getPreviewKind(file.fileType);
   if (kind === "image") {
@@ -249,6 +523,7 @@ export default function MyFilesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [viewingFile, setViewingFile] = useState<UserFile | null>(null);
+  const [showAnnualReport, setShowAnnualReport] = useState(false);
   const [form, setForm] = useState({ title: "", file: null as File | null });
 
   const { data: files = [], isLoading } = useQuery<UserFile[]>({
@@ -360,14 +635,24 @@ export default function MyFilesPage() {
             {files.length > 0 && <span className="ml-1">{files.length} file{files.length !== 1 ? "s" : ""} · {formatBytes(totalSize)} used</span>}
           </p>
         </div>
-        <Button
-          className="rounded-xl gap-2"
-          onClick={() => setShowUpload(v => !v)}
-          data-testid="button-toggle-my-upload"
-        >
-          {showUpload ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          {showUpload ? "Cancel" : "Upload File"}
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            className="rounded-xl gap-2"
+            onClick={() => setShowAnnualReport(true)}
+            data-testid="button-generate-annual-report"
+          >
+            <Calculator className="w-4 h-4" />Generate Annual Report
+          </Button>
+          <Button
+            className="rounded-xl gap-2"
+            onClick={() => setShowUpload(v => !v)}
+            data-testid="button-toggle-my-upload"
+          >
+            {showUpload ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            {showUpload ? "Cancel" : "Upload File"}
+          </Button>
+        </div>
       </div>
 
       {/* Share tip */}
@@ -606,6 +891,9 @@ export default function MyFilesPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Annual report — totals every market report for the current year */}
+      <AnnualReportDialog files={files} open={showAnnualReport} onOpenChange={setShowAnnualReport} />
     </div>
   );
 }
