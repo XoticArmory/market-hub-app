@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   FileText, File, FileSpreadsheet, Presentation, Upload, Trash2,
   Download, FolderOpen, Plus, X, Loader2, Copy, Check, Lock, Image,
-  Search, Crown, Eye, ExternalLink, Calculator, Receipt,
+  Search, Crown, Eye, ExternalLink, Calculator,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
@@ -239,14 +239,10 @@ interface AnnualReportResult {
   year: number;
   reports: MarketReportSummary[];
   skipped: { fileName: string; reason: string }[];
-  expenses: BusinessExpense[];
   revenue: number;
-  reportCogs: number;
-  cogsExpenses: number;
   cogs: number;
   grossProfit: number;
   overhead: number;
-  operatingExpenses: number;
   netProfit: number;
   itemsSold: number;
 }
@@ -279,37 +275,18 @@ function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; 
       }
     }
     reports.sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
-    let expenses: BusinessExpense[] = [];
-    try {
-      const res = await fetch("/api/business-expenses", { credentials: "include" });
-      if (res.ok) {
-        const all: BusinessExpense[] = await res.json();
-        expenses = all.filter(e => new Date(e.expenseDate).getFullYear() === year)
-          .sort((a, b) => new Date(a.expenseDate).getTime() - new Date(b.expenseDate).getTime());
-      }
-    } catch {
-      expenses = [];
-    }
     const revenue = reports.reduce((s, r) => s + r.revenue, 0);
-    const reportCogs = reports.reduce((s, r) => s + (r.revenue - r.grossProfit), 0);
-    const cogsExpenses = expenses.filter(e => e.isCogs).reduce((s, e) => s + e.amountCents, 0) / 100;
-    const operatingExpenses = expenses.filter(e => !e.isCogs).reduce((s, e) => s + e.amountCents, 0) / 100;
-    const cogs = reportCogs + cogsExpenses;
-    const grossProfit = revenue - cogs;
+    const grossProfit = reports.reduce((s, r) => s + r.grossProfit, 0);
     const overhead = reports.reduce((s, r) => s + r.overhead, 0);
-    const netProfit = grossProfit - overhead - operatingExpenses;
+    const netProfit = reports.reduce((s, r) => s + r.netProfit, 0);
     setResult({
       year,
       reports,
       skipped,
-      expenses,
       revenue,
-      reportCogs,
-      cogsExpenses,
-      cogs,
+      cogs: revenue - grossProfit,
       grossProfit,
       overhead,
-      operatingExpenses,
       netProfit,
       itemsSold: reports.reduce((s, r) => s + r.itemsSold, 0),
     });
@@ -335,31 +312,10 @@ function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; 
         fmtMoney(r.netProfit),
       ]),
       [],
-      ["Business Expenses — Cost of Goods Sold"],
-      ["Date", "Category", "Description", "Amount"],
-      ...result.expenses.filter(e => e.isCogs).map(e => [
-        format(new Date(e.expenseDate), "MMM d, yyyy"),
-        e.category,
-        e.description,
-        fmtMoney(e.amountCents / 100),
-      ]),
-      ["Total COGS Expenses", fmtMoney(result.cogsExpenses)],
-      [],
-      ["Business Expenses — Operating"],
-      ["Date", "Category", "Description", "Amount"],
-      ...result.expenses.filter(e => !e.isCogs).map(e => [
-        format(new Date(e.expenseDate), "MMM d, yyyy"),
-        e.category,
-        e.description,
-        fmtMoney(e.amountCents / 100),
-      ]),
-      ["Total Operating Expenses", fmtMoney(result.operatingExpenses)],
-      [],
       ["Total Revenue", fmtMoney(result.revenue)],
-      ["Total COGS (reports + COGS expenses)", fmtMoney(result.cogs)],
+      ["Total COGS", fmtMoney(result.cogs)],
       ["Total Gross Profit", fmtMoney(result.grossProfit)],
-      ["Total Overhead (from reports)", fmtMoney(result.overhead)],
-      ["Total Operating Expenses", fmtMoney(result.operatingExpenses)],
+      ["Total Overhead", fmtMoney(result.overhead)],
       ["Total Net Profit", fmtMoney(result.netProfit)],
       ["Events Included", String(result.reports.length)],
       ["Items Sold", String(result.itemsSold)],
@@ -380,7 +336,7 @@ function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; 
         {step === "confirm" && (
           <div className="space-y-4 mt-2">
             <p className="text-sm text-muted-foreground">
-              Continuing will read every market report CSV in your folder for <span className="font-semibold text-foreground">{year}</span> and every business expense you&apos;ve logged, add up the revenue, costs and profit from each event, and build a tax-ready summary — every expense itemized, with materials, filament and packaging counted in cost of goods sold. Nothing in your folder is changed or deleted. Reports from other years and files that aren&apos;t market reports are left out.
+              Continuing will read every market report CSV in your folder for <span className="font-semibold text-foreground">{year}</span>, add up the revenue, costs and profit from each event, and build a tax-ready summary. Nothing in your folder is changed or deleted. Reports from other years and files that aren&apos;t market reports are left out.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" className="rounded-xl" onClick={close}>Cancel</Button>
@@ -402,9 +358,9 @@ function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { label: "Total revenue", value: fmtMoney(result.revenue), good: true },
-                { label: "Cost of goods sold", value: fmtMoney(result.cogs), sub: `${fmtMoney(result.reportCogs)} from reports + ${fmtMoney(result.cogsExpenses)} materials` },
+                { label: "Cost of goods sold", value: fmtMoney(result.cogs) },
                 { label: "Gross profit", value: fmtMoney(result.grossProfit), good: true },
-                { label: "Operating expenses", value: fmtMoney(result.overhead + result.operatingExpenses), sub: `${fmtMoney(result.overhead)} overhead + ${fmtMoney(result.operatingExpenses)} expenses` },
+                { label: "Overhead in reports", value: fmtMoney(result.overhead) },
                 { label: "Net profit", value: fmtMoney(result.netProfit), good: true },
                 { label: "Events included", value: String(result.reports.length), sub: `${result.itemsSold} items sold` },
               ].map(card => (
@@ -440,13 +396,13 @@ function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; 
                       </tr>
                     ))}
                     <tr className="bg-muted/40 font-semibold">
-                      <td className="px-3 py-2.5" colSpan={2}>Reports total</td>
+                      <td className="px-3 py-2.5" colSpan={2}>Year total</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{result.itemsSold}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.revenue)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.reportCogs)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.cogs)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.overhead)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.revenue - result.reportCogs)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.reports.reduce((s, r) => s + r.netProfit, 0))}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.grossProfit)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.netProfit)}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -455,47 +411,10 @@ function AnnualReportDialog({ files, open, onOpenChange }: { files: UserFile[]; 
               <p className="text-sm text-muted-foreground">No market reports from {year} were found in your folder.</p>
             )}
 
-            <div>
-              <p className="text-sm font-semibold mb-1.5">Business expenses — itemized ({result.expenses.length})</p>
-              {result.expenses.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No expenses logged for {year} yet — add them in Business Expenses below the file list and they&apos;ll show up here.</p>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40">
-                        {["Date", "Category", "Description", "Amount"].map((h, i) => (
-                          <th key={h} className={`px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap ${i === 3 ? "text-right" : "text-left"}`}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.expenses.map(e => (
-                        <tr key={e.id} className="border-b last:border-0">
-                          <td className="px-3 py-2.5 whitespace-nowrap">{format(new Date(e.expenseDate), "MMM d, yyyy")}</td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">{e.category}{e.isCogs ? " · COGS" : ""}</td>
-                          <td className="px-3 py-2.5">{e.description}</td>
-                          <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(e.amountCents / 100)}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-muted/40 font-semibold">
-                        <td className="px-3 py-2.5" colSpan={3}>Cost of goods sold expenses</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.cogsExpenses)}</td>
-                      </tr>
-                      <tr className="bg-muted/40 font-semibold">
-                        <td className="px-3 py-2.5" colSpan={3}>Operating expenses</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums">{fmtMoney(result.operatingExpenses)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-
             <div className="rounded-xl bg-muted/40 p-4 space-y-1.5 text-sm">
               <p className="font-semibold">For your taxes</p>
-              <p className="text-muted-foreground">This gives you the Schedule&nbsp;C shape: gross receipts ({fmtMoney(result.revenue)}), cost of goods sold ({fmtMoney(result.cogs)} — including {fmtMoney(result.cogsExpenses)} of materials, filament and packaging you logged), gross profit ({fmtMoney(result.grossProfit)}), operating expenses ({fmtMoney(result.overhead + result.operatingExpenses)}) and net profit ({fmtMoney(result.netProfit)}).</p>
-              <p className="text-muted-foreground">Booth fees, mileage and other business expenses count only if you logged them in Business Expenses. Cash sales only count if they were logged in the reports, and inventory still on hand at year-end isn&apos;t valued here.</p>
+              <p className="text-muted-foreground">This gives you the Schedule&nbsp;C shape: gross receipts ({fmtMoney(result.revenue)}), cost of goods sold ({fmtMoney(result.cogs)}), gross profit ({fmtMoney(result.grossProfit)}) and net profit before other business expenses ({fmtMoney(result.netProfit)}).</p>
+              <p className="text-muted-foreground">What&apos;s not in here: booth fees, mileage, supplies and other business expenses aren&apos;t recorded in market reports, so they aren&apos;t subtracted. Cash sales only count if they were logged in the reports, and inventory still on hand at year-end isn&apos;t valued here.</p>
             </div>
 
             {result.skipped.length > 0 && (
@@ -568,23 +487,6 @@ interface UserFile {
   createdAt: string;
 }
 
-interface BusinessExpense {
-  id: number;
-  userId: string;
-  category: string;
-  description: string;
-  amountCents: number;
-  isCogs: boolean;
-  expenseDate: string;
-  eventId: number | null;
-  createdAt: string;
-}
-
-// Categories that go into products count toward cost of goods sold;
-// the rest are operating expenses. Matches the server-side split.
-const EXPENSE_CATEGORIES = ["Materials", "Filament", "Packaging", "Booth fees", "Mileage", "Advertising", "Supplies", "Other"] as const;
-const COGS_CATEGORIES = new Set(["Materials", "Filament", "Packaging"]);
-
 function CopyLinkButton({ url, id }: { url: string; id: number }) {
   const [copied, setCopied] = useState(false);
   function handleCopy() {
@@ -604,120 +506,6 @@ function CopyLinkButton({ url, id }: { url: string; id: number }) {
     >
       {copied ? <><Check className="w-3.5 h-3.5 text-green-500" />Copied!</> : <><Copy className="w-3.5 h-3.5" />Copy Link</>}
     </Button>
-  );
-}
-
-function ExpensesSection() {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [category, setCategory] = useState<string>("Materials");
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-
-  const { data: expenses = [] } = useQuery<BusinessExpense[]>({
-    queryKey: ["/api/business-expenses"],
-  });
-
-  const addMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch("/api/business-expenses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ category, description, amountDollars: parseFloat(amount), expenseDate: date }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.message || "Couldn't save the expense.");
-      return body;
-    },
-    onSuccess: () => {
-      toast({ title: "Expense logged" });
-      queryClient.invalidateQueries({ queryKey: ["/api/business-expenses"] });
-      setDescription("");
-      setAmount("");
-    },
-    onError: (e: any) => toast({ title: "Couldn't save the expense", description: e.message, variant: "destructive" }),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => fetch(`/api/business-expenses/${id}`, { method: "DELETE", credentials: "include" }).then(r => r.json()),
-    onSuccess: () => {
-      toast({ title: "Expense deleted" });
-      queryClient.invalidateQueries({ queryKey: ["/api/business-expenses"] });
-    },
-    onError: (e: any) => toast({ title: "Delete failed", description: e.message, variant: "destructive" }),
-  });
-
-  const year = new Date().getFullYear();
-  const yearExpenses = expenses.filter(e => new Date(e.expenseDate).getFullYear() === year);
-  const yearCogs = yearExpenses.filter(e => e.isCogs).reduce((s, e) => s + e.amountCents, 0) / 100;
-  const yearOperating = yearExpenses.filter(e => !e.isCogs).reduce((s, e) => s + e.amountCents, 0) / 100;
-  const valid = description.trim().length > 0 && parseFloat(amount) > 0 && !!date;
-
-  return (
-    <Card className="rounded-2xl">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base flex items-center gap-2">
-          <Receipt className="w-4 h-4 text-primary" />Business Expenses
-        </CardTitle>
-        <CardDescription>
-          Log what the business spends. Materials, filament and packaging count toward cost of goods sold; booth fees, mileage and the rest are operating expenses. Everything here is itemized in your annual report.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap gap-2 items-end">
-          <div>
-            <label className="text-xs font-semibold block mb-1">Date</label>
-            <Input type="date" value={date} onChange={e => setDate(e.target.value)} className="rounded-xl w-40" data-testid="input-expense-date" />
-          </div>
-          <div>
-            <label className="text-xs font-semibold block mb-1">Category</label>
-            <select value={category} onChange={e => setCategory(e.target.value)} className="h-10 rounded-xl border border-input bg-background px-3 text-sm" data-testid="input-expense-category">
-              {EXPENSE_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-          <div className="flex-1 min-w-[10rem]">
-            <label className="text-xs font-semibold block mb-1">What was it?</label>
-            <Input placeholder="e.g. 3 rolls PLA filament" value={description} onChange={e => setDescription(e.target.value)} className="rounded-xl" data-testid="input-expense-description" />
-          </div>
-          <div>
-            <label className="text-xs font-semibold block mb-1">Amount ($)</label>
-            <Input type="number" min="0" step="0.01" placeholder="0.00" value={amount} onChange={e => setAmount(e.target.value)} className="rounded-xl w-28" data-testid="input-expense-amount" />
-          </div>
-          <Button className="rounded-xl gap-2" disabled={!valid || addMutation.isPending} onClick={() => addMutation.mutate()} data-testid="button-add-expense">
-            {addMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}Add Expense
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {COGS_CATEGORIES.has(category)
-            ? "Materials, filament and packaging count toward cost of goods sold."
-            : "This is an operating expense — it lowers your net profit, not your cost of goods sold."}
-        </p>
-        {yearExpenses.length > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {year} so far: <span className="font-semibold text-foreground">{fmtMoney(yearCogs + yearOperating)}</span> total · {fmtMoney(yearCogs)} cost of goods sold · {fmtMoney(yearOperating)} operating
-          </p>
-        )}
-        {expenses.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No expenses logged yet.</p>
-        ) : (
-          <ul className="divide-y">
-            {expenses.map(e => (
-              <li key={e.id} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className="text-muted-foreground whitespace-nowrap w-28 shrink-0">{format(new Date(e.expenseDate), "MMM d, yyyy")}</span>
-                <Badge variant="outline" className="shrink-0">{e.category}{e.isCogs ? " · COGS" : ""}</Badge>
-                <span className="flex-1 min-w-0 truncate">{e.description}</span>
-                <span className="font-semibold tabular-nums whitespace-nowrap">{fmtMoney(e.amountCents / 100)}</span>
-                <Button size="sm" variant="ghost" className="rounded-xl h-8 w-8 p-0 hover:bg-destructive/10 hover:text-destructive text-muted-foreground" disabled={deleteMutation.isPending} onClick={() => deleteMutation.mutate(e.id)} aria-label={`Delete expense ${e.description}`} title="Delete expense" data-testid={`button-delete-expense-${e.id}`}>
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -1063,9 +851,6 @@ export default function MyFilesPage() {
           ))}
         </div>
       )}
-
-      {/* Business expenses — feed the annual report */}
-      <ExpensesSection />
 
       {/* Privacy note */}
       <p className="text-xs text-center text-muted-foreground flex items-center justify-center gap-1.5 pb-2">
