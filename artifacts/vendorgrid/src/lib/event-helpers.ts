@@ -45,7 +45,18 @@ export function isUpcomingEvent(event: any, now: Date = new Date()): boolean {
 
 /** State abbreviation for an event, derived from its ZIP code like the board does. */
 export function getEventStateAbbr(event: any): string | null {
-  return event.areaCode ? zipToState(event.areaCode) : null;
+  if (event.areaCode) {
+    const fromZip = zipToState(event.areaCode);
+    if (fromZip) return fromZip;
+  }
+  // Some published events have no ZIP (areaCode empty) — fall back to the
+  // state abbreviation at the end of the venue address ("Billings, MT").
+  // Without this, ZIP-less events vanish from every state-filtered view.
+  const m = typeof event.location === "string"
+    ? event.location.match(/,\s*([A-Z]{2})(?:\s+\d{5})?\s*$/)
+    : null;
+  if (m && US_STATES.some(s => s.abbr === m[1])) return m[1];
+  return null;
 }
 
 /** "Coeur d'Alene" -> "coeur-d-alene"; accents stripped, runs collapsed. */
