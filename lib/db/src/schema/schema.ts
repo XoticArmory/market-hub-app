@@ -483,6 +483,27 @@ export const insertUserFileSchema = createInsertSchema(userFiles).omit({ id: tru
 export type InsertUserFile = z.infer<typeof insertUserFileSchema>;
 export type UserFile = typeof userFiles.$inferSelect;
 
+// Business expenses: what a vendor spends to run the business — materials,
+// filament and packaging that go into products (cost of goods sold) as well
+// as booth fees, mileage, advertising, supplies and other operating costs.
+// The annual report in My File Folder itemizes every expense and adds the
+// COGS ones to cost of goods sold.
+export const businessExpenses = pgTable("business_expenses", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  isCogs: boolean("is_cogs").notNull().default(false),
+  expenseDate: timestamp("expense_date").notNull(),
+  eventId: integer("event_id").references(() => events.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertBusinessExpenseSchema = createInsertSchema(businessExpenses).omit({ id: true, createdAt: true });
+export type InsertBusinessExpense = z.infer<typeof insertBusinessExpenseSchema>;
+export type BusinessExpense = typeof businessExpenses.$inferSelect;
+
 export type VendorPostResponse = VendorPost & { vendorName?: string | null; vendorAvatar?: string | null };
 export type MessageResponse = Message & { senderName?: string | null; senderAvatar?: string | null };
 export type UserProfileResponse = UserProfile & { user?: any };
