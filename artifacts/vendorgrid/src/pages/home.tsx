@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useEvents } from "@/hooks/use-events";
 import { EventCard } from "@/components/event-card";
-import { getNextDate } from "@/lib/event-helpers";
+import { getNextDate, getEventStateAbbr } from "@/lib/event-helpers";
 import { Link, useLocation } from "wouter";
 import { Calendar, CalendarPlus, MapPin, ArrowRight, Loader2, Sparkles, Package, Users, Image as ImageIcon, Filter, Hash, ExternalLink, Share2, Link2, Check, ShieldCheck, Crown, ArrowUpDown, ArrowUp, ArrowDown, Mail, Download, Navigation, Smartphone, X, Phone, ClipboardList, List, Map as MapIcon, Search } from "lucide-react";
 import { format } from "date-fns";
@@ -11,7 +11,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useQueries } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { zipToState, US_STATES } from "@/lib/zip-to-state";
+import { US_STATES } from "@/lib/zip-to-state";
 import { getSavedStateFilter, saveStateFilter, detectUserState, getGeolocationPermissionState } from "@/lib/user-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -258,7 +258,7 @@ export default function Home() {
     return eventDays(e).some(d => d >= start && d <= end);
   };
   const sortedEvents = [...locationFilteredEvents]
-    .filter(e => !stateFilter || (e.areaCode && zipToState(e.areaCode) === stateFilter))
+    .filter(e => !stateFilter || getEventStateAbbr(e) === stateFilter)
     .filter(e => matchesEventSearch(e, searchQuery, e.areaCode ? cityMap[e.areaCode] : ""))
     .filter(e => !categoryFilter || (categoryFilter === "__uncategorized__" ? !(e as any).category : (e as any).category === categoryFilter))
     .filter(e => matchesDateFilter(e))
