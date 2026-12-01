@@ -53,7 +53,101 @@ function getPreviewKind(fileType: string): "image" | "pdf" | "office" | "text" |
   return "other";
 }
 
-// Fetches a plain-text / CSV file and renders it inline.
+// Minimal CSV parser: handles quoted fields (commas and "" escapes) and CRLF.
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.length > 1 || row[0] !== "") rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  if (field !== "" || row.length > 0) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ""));
+}
+
+const NUMERIC_CELL = /^-?\$?[\d,]+(\.\d+)?$/;
+
+// Renders a CSV file as a readable table. Trailing two-column rows (Event,
+// Date, Total Revenue, ...) become a summary card instead of table rows.
+function CsvPreview({ url }: { url: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(url).then(r => {
+      if (!r.ok) throw new Error("fetch failed");
+      return r.text();
+    }).then(t => { if (!cancelled) setText(t); })
+      .catch(() => { if (!cancelled) setError(true); });
+    return () => { cancelled = true; };
+  }, [url]);
+  if (error) return <p className="text-sm text-muted-foreground p-4">Couldn&apos;t load a preview of this file — try Download instead.</p>;
+  if (text === null) return <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" />Loading preview…</div>;
+  const rows = parseCsv(text);
+  if (rows.length < 2) return <pre className="whitespace-pre-wrap break-words text-sm bg-muted/40 rounded-xl p-4 overflow-auto max-h-[65vh]">{text}</pre>;
+  const header = rows[0];
+  let split = rows.length;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i].length === 2 && rows.slice(i).every(r => r.length === 2)) { split = i; break; }
+  }
+  const body = rows.slice(1, split);
+  const summary = rows.slice(split);
+  const numericCol = header.map((_, ci) => body.length > 0 && body.every(r => (r[ci] ?? "").trim() === "" || NUMERIC_CELL.test((r[ci] ?? "").trim())));
+  return (
+    <div className="space-y-4 overflow-auto max-h-[65vh] pr-1">
+      <div className="overflow-x-auto rounded-xl border">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b bg-muted/40">
+              {header.map((h, i) => (
+                <th key={i} className={`px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap ${numericCol[i] ? "text-right" : "text-left"}`}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {body.map((r, ri) => (
+              <tr key={ri} className={`border-b last:border-0 ${ri % 2 === 1 ? "bg-muted/30" : ""}`}>
+                {r.map((c, ci) => {
+                  const v = c.trim();
+                  const negative = NUMERIC_CELL.test(v) && v.startsWith("-");
+                  return (
+                    <td key={ci} className={`px-3 py-2.5 whitespace-nowrap ${numericCol[ci] ? "text-right tabular-nums" : ""} ${negative ? "text-red-600 font-medium" : ""}`}>{c}</td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {summary.length > 0 && (
+        <div className="rounded-xl bg-muted/40 p-4 space-y-1.5">
+          {summary.map(([k, v], i) => (
+            <div key={i} className="flex justify-between gap-4 text-sm">
+              <span className="text-muted-foreground">{k}</span>
+              <span className="font-medium text-right">{v}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Fetches a plain-text file and renders it inline.
 function TextPreview({ url }: { url: string }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -80,6 +174,7 @@ function FilePreview({ file }: { file: UserFile }) {
     return <iframe src={file.fileUrl} title={file.title} className="w-full h-[65vh] rounded-xl border" />;
   }
   if (kind === "text") {
+    if (file.fileType === "text/csv") return <CsvPreview url={file.fileUrl} />;
     return <TextPreview url={file.fileUrl} />;
   }
   if (kind === "office") {
