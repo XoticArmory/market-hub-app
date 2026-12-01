@@ -958,8 +958,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       circuitSuccess();
       const counts = new Map<string, number>();
       for (const e of events) {
-        if (!e.areaCode) continue;
-        const abbr = zipToStateAbbr(e.areaCode);
+        let abbr: string | null = null;
+        if (e.areaCode) abbr = zipToStateAbbr(e.areaCode);
+        if (!abbr && typeof e.location === "string") {
+          // Events published without a ZIP still carry the state in the
+          // venue address ("Billings, MT") — count them under that state
+          // instead of dropping them from the sidebar counts.
+          const m = e.location.match(/,\s*([A-Z]{2})(?:\s+\d{5})?\s*$/);
+          if (m && US_STATE_NAMES[m[1]]) abbr = m[1];
+        }
         if (!abbr) continue;
         counts.set(abbr, (counts.get(abbr) ?? 0) + 1);
       }
