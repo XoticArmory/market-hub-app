@@ -5,7 +5,7 @@ import {
   notifications, eventMaps, vendorRegistrations, termsAcceptances, profileViews, vendorInventory,
   vendorCatalog, vendorCatalogAssignments, vendorInventorySales, roadmapItems,
   promoCodes, promoCodeUses, referralRewards, anonymousEventClicks, eventVendorEntries, userPageOpens, appInstalls,
-  vendorItemCogs, vendorEventOverhead, documents, eventDocuments, userFiles, directMessages, ghostEventAccess, businessExpenses,
+  vendorItemCogs, vendorEventOverhead, documents, eventDocuments, userFiles, directMessages, ghostEventAccess,
   vendorItemCogs, vendorEventOverhead, documents, eventDocuments, userFiles, directMessages,
   eventClaimRequests,
   type Event, type InsertEvent, type VendorPost, type InsertVendorPost,
@@ -21,7 +21,6 @@ import {
   type Document, type InsertDocument,
   type EventDocument, type InsertEventDocument,
   type UserFile, type InsertUserFile,
-  type BusinessExpense, type InsertBusinessExpense,
   type DirectMessage,
   type EventClaimRequest, type InsertEventClaimRequest,
 } from "@workspace/db";
@@ -237,11 +236,6 @@ export interface IStorage {
   createUserFile(data: InsertUserFile): Promise<UserFile>;
   getUserFile(id: number, userId: string): Promise<UserFile | undefined>;
   deleteUserFile(id: number, userId: string): Promise<void>;
-
-  // Business Expenses
-  getBusinessExpenses(userId: string): Promise<BusinessExpense[]>;
-  createBusinessExpense(data: InsertBusinessExpense): Promise<BusinessExpense>;
-  deleteBusinessExpense(id: number, userId: string): Promise<void>;
 
   // Market Reports
   getEventsEndingOn(date: Date): Promise<Event[]>;
@@ -1868,20 +1862,6 @@ export class DatabaseStorage implements IStorage {
 
   async deleteUserFile(id: number, userId: string): Promise<void> {
     await pool.query("DELETE FROM user_files WHERE id = $1 AND user_id = $2", [id, userId]);
-  }
-
-  // ---- Business Expenses ----
-  async getBusinessExpenses(userId: string): Promise<BusinessExpense[]> {
-    return await db.select().from(businessExpenses).where(eq(businessExpenses.userId, userId)).orderBy(desc(businessExpenses.expenseDate));
-  }
-
-  async createBusinessExpense(data: InsertBusinessExpense): Promise<BusinessExpense> {
-    const [expense] = await db.insert(businessExpenses).values(data).returning();
-    return expense;
-  }
-
-  async deleteBusinessExpense(id: number, userId: string): Promise<void> {
-    await db.delete(businessExpenses).where(and(eq(businessExpenses.id, id), eq(businessExpenses.userId, userId)));
   }
 
   // ---- Market Reports ----
