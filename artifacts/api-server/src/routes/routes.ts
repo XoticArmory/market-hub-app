@@ -3112,6 +3112,21 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     } catch (e: any) { res.status(500).json({ message: e.message }); }
   });
 
+  // Year-scoped inventory analysis (Pareto + per-event stock recommendations).
+  app.get('/api/vendor/inventory/analysis', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      if (!(await requirePro(req, res))) return;
+      const years = await storage.getAnalysisYears(userId);
+      const rawYear = req.query.year ? Number(req.query.year) : NaN;
+      const year = Number.isInteger(rawYear) && rawYear >= 1000 && rawYear <= 9999
+        ? rawYear
+        : (years[0] ?? new Date().getFullYear());
+      const analysis = await storage.getInventoryAnalysis(userId, year);
+      res.json({ year, years, rows: analysis.rows, orphanSales: analysis.orphanSales });
+    } catch (e: any) { res.status(500).json({ message: e.message }); }
+  });
+
   // ---- ADMIN ROUTES ----
   app.get(api.admin.getSettings.path, isAuthenticated, async (req: any, res) => {
     if (!(await isAdminUser(req.user.claims.sub))) return res.status(403).json({ message: "Forbidden" });
