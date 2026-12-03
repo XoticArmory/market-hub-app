@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Package, PlusCircle, Eye, CalendarCheck, Map, BarChart3,
+  Package, PlusCircle, Eye, CalendarCheck, Map, BarChart3, Target,
   Upload, X, ImageIcon, Loader2, Trash2, Tag, MapPin,
   Trophy, CheckCircle2, FileDown
 } from "lucide-react";
@@ -359,6 +359,13 @@ export default function InventoryPage() {
           description="Track cost of goods and calculate profit margins"
           color="bg-amber-500/10 text-amber-600"
           onClick={() => setLocation("/cogs")}
+        />
+        <ActionCard
+          icon={<Target className="w-6 h-6" />}
+          title="Inventory Analysis"
+          description="Pareto, best events & stock recommendations by year"
+          color="bg-teal-500/10 text-teal-600"
+          onClick={() => setLocation("/inventory/analysis")}
         />
       </div>
 
