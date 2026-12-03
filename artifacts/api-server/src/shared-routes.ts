@@ -20,6 +20,11 @@ const createEventInput = z.object({
   bannerUrl: z.string().optional().nullable(),
   contactEmail: z.string().optional().nullable(),
   eventWebsiteUrl: z.string().optional().nullable(),
+  // Category was missing here: zod strips unknown keys, so the create form's
+  // category was silently dropped before storage even though the client sends
+  // it, the events table has the column, and Edit (PATCH allowlist) stores
+  // it fine. One-line fix; no schema change.
+  category: z.string().optional().nullable(),
   canceledAt: z.coerce.date().optional().nullable(),
   endTime: z.string().optional().nullable(),
   extraDates: z.array(z.object({ date: z.string(), endTime: z.string().optional().nullable() })).optional(),
