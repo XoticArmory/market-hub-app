@@ -167,6 +167,8 @@ export interface IStorage {
   logInventorySale(vendorId: string, catalogItemId: number, eventId: number, quantitySold: number, forDate?: string): Promise<VendorInventorySale>;
   getInventorySales(vendorId: string, eventId?: number): Promise<(VendorInventorySale & { itemName: string })[]>;
   getEventInventorySummary(vendorId: string, eventId: number, forDate?: Date): Promise<{ catalogItemId: number; itemName: string; quantityAssigned: number; totalSold: number; priceCents: number; costCents: number; revenueCents: number; profitCents: number; afterMarketReport: boolean }[]>;
+  getInventoryAnalysis(vendorId: string, year: number): Promise<{ rows: { catalogItemId: number; itemName: string; eventId: number; eventTitle: string; eventDate: Date; quantityAssigned: number; totalSold: number; priceCents: number }[]; orphanSales: { catalogItemId: number; itemName: string; eventId: number; eventTitle: string; totalSold: number }[] }>;
+  getAnalysisYears(vendorId: string): Promise<number[]>;
   updateEventItem(vendorId: string, catalogItemId: number, eventId: number, updates: { itemName?: string; priceCents?: number; quantityAssigned?: number; totalSold?: number }, forDate?: string): Promise<void>;
   getPendingAfterMarketReportAssignments(): Promise<{ vendorId: string; eventId: number }[]>;
   markAfterMarketReportGenerated(vendorId: string, eventId: number): Promise<void>;
@@ -1255,6 +1257,60 @@ export class DatabaseStorage implements IStorage {
       GROUP BY vca.catalog_item_id, vc.item_name, vca.quantity_assigned, vc.price_cents, vc.cost_cents, vca.after_market_report
     `, params);
     return rows.rows;
+  }
+
+  async getAnalysisYears(vendorId: string): Promise<number[]> {
+    const rows = await pool.query<any>(`
+      SELECT DISTINCT EXTRACT(YEAR FROM e.date)::int AS "year"
+      FROM vendor_catalog_assignments vca
+      JOIN events e ON e.id = vca.event_id
+      WHERE vca.vendor_id = $1
+      ORDER BY "year" DESC
+    `, [vendorId]);
+    return rows.rows.map((r: any) => Number(r.year) || 0).filter((y: number) => y > 0);
+  }
+
+  async getInventoryAnalysis(vendorId: string, year: number): Promise<{ rows: { catalogItemId: number; itemName: string; eventId: number; eventTitle: string; eventDate: Date; quantityAssigned: number; totalSold: number; priceCents: number }[]; orphanSales: { catalogItemId: number; itemName: string; eventId: number; eventTitle: string; totalSold: number }[] }> {
+    const rows = await pool.query<any>(`
+      SELECT
+        vca.catalog_item_id AS "catalogItemId",
+        vc.item_name AS "itemName",
+        vca.event_id AS "eventId",
+        e.title AS "eventTitle",
+        e.date AS "eventDate",
+        vca.quantity_assigned AS "quantityAssigned",
+        COALESCE(SUM(vis.quantity_sold), 0)::int AS "totalSold",
+        vc.price_cents AS "priceCents"
+      FROM vendor_catalog_assignments vca
+      JOIN vendor_catalog vc ON vc.id = vca.catalog_item_id
+      JOIN events e ON e.id = vca.event_id
+      LEFT JOIN vendor_inventory_sales vis
+        ON vis.catalog_item_id = vca.catalog_item_id
+       AND vis.event_id = vca.event_id
+       AND vis.vendor_id = vca.vendor_id
+      WHERE vca.vendor_id = $1
+        AND EXTRACT(YEAR FROM e.date) = $2
+      GROUP BY vca.catalog_item_id, vc.item_name, vca.event_id, e.title, e.date,
+               vca.quantity_assigned, vc.price_cents
+      ORDER BY e.date DESC, vc.item_name
+    `, [vendorId, year]);
+    const orphans = await pool.query<any>(`
+      SELECT vis.catalog_item_id AS "catalogItemId", vc.item_name AS "itemName",
+             vis.event_id AS "eventId", e.title AS "eventTitle",
+             COALESCE(SUM(vis.quantity_sold), 0)::int AS "totalSold"
+      FROM vendor_inventory_sales vis
+      JOIN vendor_catalog vc ON vc.id = vis.catalog_item_id
+      JOIN events e ON e.id = vis.event_id
+      WHERE vis.vendor_id = $1
+        AND EXTRACT(YEAR FROM e.date) = $2
+        AND NOT EXISTS (
+          SELECT 1 FROM vendor_catalog_assignments vca
+          WHERE vca.catalog_item_id = vis.catalog_item_id
+            AND vca.event_id = vis.event_id
+            AND vca.vendor_id = vis.vendor_id)
+      GROUP BY vis.catalog_item_id, vc.item_name, vis.event_id, e.title
+    `, [vendorId, year]);
+    return { rows: rows.rows, orphanSales: orphans.rows };
   }
 
   async getPendingAfterMarketReportAssignments(): Promise<{ vendorId: string; eventId: number }[]> {

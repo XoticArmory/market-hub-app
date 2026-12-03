@@ -39,6 +39,7 @@ import MyFilesPage from "@/pages/my-files";
 import InventoryPage from "@/pages/inventory";
 import InventoryEventPage from "@/pages/inventory-event";
 import InventoryAnalyticsPage from "@/pages/inventory-analytics";
+import InventoryAnalysisPage from "@/pages/inventory-analysis";
 import NotFound from "@/pages/not-found";
 import PrivacyPolicyPage from "@/pages/privacy-policy";
 import TermsOfServicePage from "@/pages/terms-of-service";
@@ -481,6 +482,7 @@ function Router() {
       <Route path="/inventory" component={InventoryPage} />
       <Route path="/inventory/events/:eventId" component={InventoryEventPage} />
       <Route path="/inventory/analytics" component={InventoryAnalyticsPage} />
+      <Route path="/inventory/analysis" component={InventoryAnalysisPage} />
       <Route path="/privacy" component={PrivacyPolicyPage} />
       <Route path="/terms" component={TermsOfServicePage} />
       <Route path="/about" component={AboutPage} />
