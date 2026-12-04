@@ -1054,6 +1054,11 @@ export default function EventDetail() {
                 <Star className="w-3 h-3" />Featured
               </div>
             )}
+            {(event as any).category && (
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-xs font-semibold text-white mb-2 w-fit backdrop-blur" data-testid="badge-event-category">
+                {(event as any).category}
+              </div>
+            )}
             <h1 className="text-3xl md:text-5xl font-display font-bold mb-2">{event.title}</h1>
             {(() => {
               const subtitle = heroSubtitle(event.description);

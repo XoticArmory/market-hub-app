@@ -101,6 +101,16 @@ export default function AddEvent() {
   const onSubmit = async (data: FormValues) => {
     let event: any;
     try {
+      // A fully-filled pending Additional Dates row counts even if "Add Date"
+      // was never clicked: the row lives in local state (newDate/newEndTime),
+      // not in extraDates, so it would otherwise be silently dropped on
+      // publish. An empty pending row is ignored; a partially-filled one
+      // still blocks submit via the datetime-local input's native validation
+      // before this handler runs. Time conversion is unchanged: the pending
+      // row goes through the same fromLocalInputValue mapping as committed
+      // rows.
+      const pendingExtraDate = newDate ? [{ date: newDate, endTime: newEndTime }] : [];
+      const allExtraDates = [...extraDates, ...pendingExtraDate];
       event = await createEvent({
         ...data,
         date: new Date(data.date),
@@ -110,7 +120,7 @@ export default function AddEvent() {
         // Convert additional dates to ISO in the browser (local parse), the
         // same as the main date: sending raw wall-clock strings lets the
         // server parse them as UTC and shifts the listing by the offset.
-        extraDates: extraDates.map((d) => ({
+        extraDates: allExtraDates.map((d) => ({
           date: fromLocalInputValue(d.date),
           endTime: d.endTime ? fromLocalInputValue(d.endTime) : "",
         })),
