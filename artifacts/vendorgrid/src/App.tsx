@@ -46,6 +46,7 @@ import TermsOfServicePage from "@/pages/terms-of-service";
 import AboutPage from "@/pages/about";
 import FAQPage from "@/pages/faq";
 import ManageMarketsPage from "@/pages/manage-markets";
+import EventManagePage from "@/pages/event-manage";
 import OrganizersPage from "@/pages/organizers";
 import ContactPage from "@/pages/contact";
 import { LocationsIndex, PlacePage } from "@/pages/locations";
@@ -463,6 +464,7 @@ function Router() {
       <Route path="/organizers" component={OrganizersPage} />
       <Route path="/events/new" component={AddEvent} />
       <Route path="/events/:id" component={EventDetail} />
+      <Route path="/events/:id/manage" component={EventManagePage} />
       {/* The Community Board lives at /; /events redirects there. */}
       <Route path="/events"><Redirect to="/" /></Route>
       <Route path="/contact" component={ContactPage} />

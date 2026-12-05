@@ -218,7 +218,14 @@ function MarketCard({ data }: { data: UnifiedMarket }) {
         </div>
         
         <div className="flex items-center justify-between md:flex-col md:items-end gap-3 mt-2 md:mt-0 pt-3 md:pt-0 border-t md:border-t-0 border-border/50 shrink-0">
-          <StatusBadge type={type} registration={registration} />
+          <div className="flex items-center gap-2">
+            {type === 'registration' && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 whitespace-nowrap">
+                <Store className="w-3.5 h-3.5" /> Vendor
+              </span>
+            )}
+            <StatusBadge type={type} registration={registration} />
+          </div>
           <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground group">
             <span className="md:hidden group-hover:text-foreground transition-colors">{expanded ? 'Less Details' : 'View Details'}</span>
             <div className={`p-1.5 rounded-full bg-muted/50 transition-transform duration-300 ${expanded ? 'rotate-180 bg-primary/10 text-primary' : ''}`}>
@@ -346,6 +353,15 @@ function MarketCard({ data }: { data: UnifiedMarket }) {
                       <ExternalLink className="w-4 h-4" /> Quick Links
                     </h4>
                     <div className="flex flex-col gap-2">
+                      {type === 'owned' && (
+                        <Link href={`/events/${event.id}/manage`} className="flex items-center gap-3 p-3 rounded-xl border border-primary/50 bg-primary text-primary-foreground hover:bg-primary/90 transition-colors group shadow-sm">
+                          <div className="w-8 h-8 rounded-lg bg-primary-foreground/15 flex items-center justify-center">
+                            <Store className="w-4 h-4" />
+                          </div>
+                          <span className="font-semibold text-sm">Go To Market</span>
+                          <ArrowRight className="w-4 h-4 ml-auto transition-colors" />
+                        </Link>
+                      )}
                       <Link href={`/events/${event.id}`} className="flex items-center gap-3 p-3 rounded-xl border border-border/60 hover:border-primary/50 hover:bg-primary/5 transition-colors group bg-card shadow-sm">
                         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
                           <Eye className="w-4 h-4" />

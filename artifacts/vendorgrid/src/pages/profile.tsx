@@ -24,6 +24,7 @@ import { useEvents } from "@/hooks/use-events";
 import { format } from "date-fns";
 import { EventMapEditor } from "@/components/EventMapEditor";
 import { useToast } from "@/hooks/use-toast";
+import { VENDOR_CATEGORIES } from "@shared/routes";
 
 
 const TIER_LABELS: Record<string, string> = {
@@ -1028,6 +1029,7 @@ export default function ProfilePage() {
     websiteUrl: profile?.websiteUrl || "",
     phoneNumber: profile?.phoneNumber || "",
     newEventNotifyMethod: profile?.newEventNotifyMethod || "none",
+    category: profile?.category || "",
   });
   const [notifForm, setNotifForm] = useState({ title: "", message: "", targetAudience: "vendor_pro" });
   const [broadcastAreaCodes, setBroadcastAreaCodes] = useState<string[]>([]);
@@ -1136,6 +1138,7 @@ export default function ProfilePage() {
       websiteUrl: profile.websiteUrl || "",
       phoneNumber: profile.phoneNumber || "",
       newEventNotifyMethod: profile.newEventNotifyMethod || "none",
+      category: profile.category || "",
     });
   }
 
@@ -1326,6 +1329,20 @@ export default function ProfilePage() {
                   <label className="text-sm font-semibold mb-2 block">Area Code / ZIP</label>
                   <Input data-testid="input-area-code" placeholder="e.g. 90210" value={form.areaCode} onChange={e => setForm(f => ({ ...f, areaCode: e.target.value }))} className="rounded-xl" />
                 </div>
+                <div>
+                  <label className="text-sm font-semibold mb-2 block">Category</label>
+                  <Select value={form.category} onValueChange={v => setForm(f => ({ ...f, category: v }))}>
+                    <SelectTrigger className="rounded-xl" data-testid="select-category">
+                      <SelectValue placeholder="Choose a category..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VENDOR_CATEGORIES.map((c: string) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground mt-1">What you sell — organizers see it on their vendor tally.</p>
+                </div>
                 {isVendorPro && (
                   <div>
                     <label className="text-sm font-semibold mb-2 block">Vendor Name</label>
@@ -1438,7 +1455,7 @@ export default function ProfilePage() {
                   </p>
                 </div>
               )}
-              <Button onClick={() => upsertProfile(form)} disabled={isSaving} className="rounded-xl" data-testid="button-save-profile">
+              <Button onClick={() => upsertProfile({ ...form, category: form.category || null })} disabled={isSaving} className="rounded-xl" data-testid="button-save-profile">
                 {isSaving ? "Saving..." : "Save Profile"}
               </Button>
             </CardContent>

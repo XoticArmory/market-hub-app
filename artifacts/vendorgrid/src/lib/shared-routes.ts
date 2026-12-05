@@ -12,6 +12,35 @@ export const PRO_TIERS = {
   vendor_pro: { label: "VendorGrid Pro", price: 1495, displayPrice: "$14.95" },
 } as const;
 
+// Keep in sync with artifacts/api-server/src/shared-routes.ts (the server
+// copy). Vendor categories are profile-level (user_profiles.category):
+// picked in setup and on the profile, and read by the per-category vendor
+// tally on the organizer manage page.
+export const VENDOR_CATEGORIES = [
+  "Baked Goods & Food",
+  "Crafts & Handmade",
+  "Jewelry",
+  "Art & Photography",
+  "Clothing & Accessories",
+  "Home & Decor",
+  "Health & Beauty",
+  "Toys & Games",
+  "Plants & Garden",
+  "Services",
+  "Other",
+  "Event Coordinator",
+] as const;
+
+// Organizer cost categories for the per-event cost log on the manage page.
+// "custom" entries carry a free-text label typed by the organizer.
+export const EVENT_COST_CATEGORIES = [
+  { value: "space_rental", label: "Event space rental" },
+  { value: "marketing", label: "Marketing" },
+  { value: "supplies", label: "Supplies" },
+  { value: "decorations", label: "Decorations" },
+  { value: "custom", label: "Custom" },
+] as const;
+
 export const api = {
   profile: {
     get: { method: "GET" as const, path: "/api/profile" as const, responses: { 200: _any } },
