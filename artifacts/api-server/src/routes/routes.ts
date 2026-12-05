@@ -3,7 +3,7 @@ import type { Server } from "http";
 import { storage } from "../storage";
 import { subscriptionSuccessUrl } from "../lib/subscription-return";
 import { generateReportsForEvent } from "../services/market-report";
-import { api, PRO_TIERS } from "../shared-routes";
+import { api, PRO_TIERS, VENDOR_CATEGORIES, EVENT_COST_CATEGORIES } from "../shared-routes";
 import { z } from "zod";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "../replit_integrations/auth";
 import { authStorage } from "../replit_integrations/auth/storage";
@@ -735,6 +735,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const userId = req.user.claims.sub;
       const input = api.profile.upsert.input.parse(req.body);
+      // Category is a closed list (setup + profile dropdowns only offer these);
+      // reject anything else rather than storing free text.
+      if (input.category !== undefined && input.category !== null &&
+        !(VENDOR_CATEGORIES as readonly string[]).includes(input.category)) {
+        return res.status(400).json({ message: "Invalid category." });
+      }
       const existing = await storage.getUserProfile(userId);
       const isAdmin = existing?.isAdmin === true;
       // Vendor profile type requires an active Vendor Pro subscription
@@ -2464,6 +2470,90 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(saved);
   });
 
+  // ---- EVENT COSTS (organizer cost log on the manage page) ----
+  // Owner-or-admin only. The table is created by lib/db/0005-event-costs.sql;
+  // until Troy runs it, GET answers with { costs: [], unavailable: true }
+  // instead of failing, so the manage page can show an honest "unavailable"
+  // state and never 500s on a missing table. POST/DELETE answer 503.
+  const EVENT_COST_VALUES: ReadonlySet<string> = new Set(EVENT_COST_CATEGORIES.map(c => c.value));
+  const isMissingTableError = (e: any) =>
+    e?.code === '42P01' || /relation "event_costs" does not exist/i.test(String(e?.message || ''));
+
+  app.get('/api/events/:id/costs', isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const eventId = Number(req.params.id);
+    const event = await storage.getEvent(eventId);
+    if (!event) return res.status(404).json({ message: "Event not found" });
+    if (event.status === 'ghost' && !(await canAccessGhost(event, userId))) return res.status(404).json({ message: "Event not found" });
+    if (event.createdBy !== userId) {
+      const profile = await storage.getUserProfile(userId);
+      if (!profile?.isAdmin) return res.status(403).json({ message: "Only the event owner can view event costs." });
+    }
+    try {
+      const costs = await storage.getEventCosts(eventId);
+      return res.json({ costs, unavailable: false });
+    } catch (e: any) {
+      if (isMissingTableError(e)) return res.json({ costs: [], unavailable: true });
+      return res.status(500).json({ message: e.message || "Failed to load event costs." });
+    }
+  });
+
+  app.post('/api/events/:id/costs', isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const eventId = Number(req.params.id);
+    const event = await storage.getEvent(eventId);
+    if (!event) return res.status(404).json({ message: "Event not found" });
+    if (event.status === 'ghost' && !(await canAccessGhost(event, userId))) return res.status(404).json({ message: "Event not found" });
+    if (event.createdBy !== userId) {
+      const profile = await storage.getUserProfile(userId);
+      if (!profile?.isAdmin) return res.status(403).json({ message: "Only the event owner can log event costs." });
+    }
+    const { category, customLabel, amountCents } = req.body || {};
+    if (typeof category !== 'string' || !EVENT_COST_VALUES.has(category)) {
+      return res.status(400).json({ message: "A valid cost category is required." });
+    }
+    const label = typeof customLabel === 'string' ? customLabel.trim() : '';
+    if (category === 'custom' && !label) {
+      return res.status(400).json({ message: "Name the custom cost category." });
+    }
+    if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > 100000000) {
+      return res.status(400).json({ message: "Enter a valid cost amount." });
+    }
+    try {
+      const cost = await storage.createEventCost({
+        eventId,
+        category,
+        customLabel: category === 'custom' ? label : null,
+        amountCents,
+        createdBy: userId,
+      });
+      return res.status(201).json(cost);
+    } catch (e: any) {
+      if (isMissingTableError(e)) return res.status(503).json({ message: "Event costs aren't available yet — the setup SQL still needs to be run." });
+      return res.status(500).json({ message: e.message || "Failed to save the cost." });
+    }
+  });
+
+  app.delete('/api/events/:id/costs/:costId', isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const eventId = Number(req.params.id);
+    const costId = Number(req.params.costId);
+    const event = await storage.getEvent(eventId);
+    if (!event) return res.status(404).json({ message: "Event not found" });
+    if (event.status === 'ghost' && !(await canAccessGhost(event, userId))) return res.status(404).json({ message: "Event not found" });
+    if (event.createdBy !== userId) {
+      const profile = await storage.getUserProfile(userId);
+      if (!profile?.isAdmin) return res.status(403).json({ message: "Only the event owner can delete event costs." });
+    }
+    try {
+      await storage.deleteEventCost(costId, eventId);
+      return res.json({ ok: true });
+    } catch (e: any) {
+      if (isMissingTableError(e)) return res.status(503).json({ message: "Event costs aren't available yet — the setup SQL still needs to be run." });
+      return res.status(500).json({ message: e.message || "Failed to delete the cost." });
+    }
+  });
+
   // ---- VENDOR REGISTRATIONS ----
   app.get('/api/vendor/registrations', isAuthenticated, async (req: any, res) => {
     try {
@@ -2528,7 +2618,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const enriched = await Promise.all(regs.map(async r => {
       const u = await enrichUser(r.vendorId);
       const vp = await storage.getUserProfile(r.vendorId);
-      return { ...r, vendorName: vp?.businessName || u.name, vendorAvatar: u.avatar };
+      return { ...r, vendorName: vp?.businessName || u.name, vendorAvatar: u.avatar, vendorCategory: vp?.category || null };
     }));
     if (isOwnerOrAdmin) return res.json(enriched);
     // Public view (Fix 17): own records in full; other vendors' booked
@@ -3348,6 +3438,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // ---- PAYMENT PROCESSOR CONNECTION (Stripe Connect / Square) ----
 
+  // A caller-supplied return path for the Stripe onboarding flow (e.g. the
+  // event manage page). Same-origin paths only: must start with a single "/"
+  // so it can never redirect the owner off VendorGrid. Anything else falls
+  // back to the profile payments tab, the historical default.
+  const safeConnectReturnTo = (value: unknown) =>
+    typeof value === 'string' && value.startsWith('/') && !value.startsWith('//')
+      ? value
+      : '/profile?connect=stripe&result=success';
+
   // Get current user's payment connection status
   app.get('/api/connect/status', isAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
@@ -3384,11 +3483,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         await storage.upsertUserProfile(userId, { stripeConnectAccountId: accountId, stripeConnectOnboarded: false });
       }
       const host = getHost(req);
+      const returnTo = safeConnectReturnTo((req.body || {}).returnTo);
       const link = await stripe.accountLinks.create({
         account: accountId,
         type: 'account_onboarding',
-        return_url: `${host}/profile?connect=stripe&result=success`,
-        refresh_url: `${host}/api/connect/stripe/refresh?userId=${userId}`,
+        return_url: `${host}${returnTo}`,
+        refresh_url: `${host}/api/connect/stripe/refresh?userId=${userId}&returnTo=${encodeURIComponent(returnTo)}`,
       });
       res.json({ url: link.url });
     } catch (e: any) {
@@ -3399,23 +3499,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   // Refresh expired Stripe Connect onboarding link
   app.get('/api/connect/stripe/refresh', async (req: any, res) => {
     const { userId } = req.query;
+    const returnTo = safeConnectReturnTo(req.query.returnTo);
     if (!userId) return res.redirect('/profile');
     const profile = await storage.getUserProfile(userId as string);
     const accountId = profile?.stripeConnectAccountId;
-    if (!accountId) return res.redirect('/profile');
+    if (!accountId) return res.redirect(returnTo);
     const stripe = getStripe();
-    if (!stripe) return res.redirect('/profile');
+    if (!stripe) return res.redirect(returnTo);
     try {
       const host = `${req.protocol}://${req.hostname}`;
       const link = await stripe.accountLinks.create({
         account: accountId,
         type: 'account_onboarding',
-        return_url: `${host}/profile?connect=stripe&result=success`,
-        refresh_url: `${host}/api/connect/stripe/refresh?userId=${userId}`,
+        return_url: `${host}${returnTo}`,
+        refresh_url: `${host}/api/connect/stripe/refresh?userId=${userId}&returnTo=${encodeURIComponent(returnTo)}`,
       });
       res.redirect(link.url);
     } catch {
-      res.redirect('/profile');
+      res.redirect(returnTo);
     }
   });
 
