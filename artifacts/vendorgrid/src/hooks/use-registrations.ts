@@ -87,6 +87,42 @@ export function useSetManualFeeStatus() {
   });
 }
 
+export function useApproveApplication(eventId: number) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: async (regId: number) => {
+      const res = await fetch(`/api/events/${eventId}/registrations/${regId}/approve`, { method: "PATCH", credentials: "include" });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message || "Failed to approve."); }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/events", eventId, "registrations"] });
+      queryClient.invalidateQueries({ queryKey: [api.events.get.path, eventId] });
+      toast({ title: "Application approved!" });
+    },
+    onError: (e: Error) => toast({ title: "Failed to approve.", description: e.message, variant: "destructive" }),
+  });
+}
+
+export function useRejectApplication(eventId: number) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  return useMutation({
+    mutationFn: async (regId: number) => {
+      const res = await fetch(`/api/events/${eventId}/registrations/${regId}/reject`, { method: "PATCH", credentials: "include" });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.message || "Failed to decline."); }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/events", eventId, "registrations"] });
+      queryClient.invalidateQueries({ queryKey: [api.events.get.path, eventId] });
+      toast({ title: "Application declined." });
+    },
+    onError: (e: Error) => toast({ title: "Failed to decline.", description: e.message, variant: "destructive" }),
+  });
+}
+
 export function useDeclareVendingIntent(eventId: number) {
   const queryClient = useQueryClient();
   const { toast } = useToast();

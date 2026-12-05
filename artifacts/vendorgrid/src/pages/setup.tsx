@@ -5,6 +5,8 @@ import { useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { VENDOR_CATEGORIES } from "@shared/routes";
 import { Store, Package, Users, ArrowRight, Loader2, Crown } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -58,6 +60,7 @@ export default function SetupPage() {
   const [areaCode, setAreaCode] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [bio, setBio] = useState("");
+  const [category, setCategory] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -102,7 +105,7 @@ export default function SetupPage() {
     if (!profileType) return;
     setIsSaving(true);
     try {
-      await upsertProfile({ profileType, areaCode: areaCode || undefined, bio: bio || undefined, businessName: businessName || undefined });
+      await upsertProfile({ profileType, areaCode: areaCode || undefined, bio: bio || undefined, businessName: businessName || undefined, category: category || undefined });
       await completeOnboarding.mutateAsync();
       setLocation(organizerNext ? "/events/new" : "/");
     } catch (error) {
@@ -204,6 +207,20 @@ export default function SetupPage() {
                 />
               </div>
             )}
+            <div>
+              <label className="text-sm font-semibold mb-2 block">Category</label>
+              <Select value={category} onValueChange={setCategory}>
+                <SelectTrigger className="h-12 rounded-xl" data-testid="select-category">
+                  <SelectValue placeholder="What do you sell?" />
+                </SelectTrigger>
+                <SelectContent>
+                  {VENDOR_CATEGORIES.map((c: string) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">Vendors pick what they sell; organizers pick Event Coordinator. Organizers see it on their vendor tally. You can change it later on your profile.</p>
+            </div>
             <div>
               <label className="text-sm font-semibold mb-2 block">Bio <span className="text-muted-foreground font-normal">(optional)</span></label>
               <Textarea

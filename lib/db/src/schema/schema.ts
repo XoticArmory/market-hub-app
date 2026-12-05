@@ -9,6 +9,10 @@ export const userProfiles = pgTable("user_profiles", {
   profileType: text("profile_type").notNull().default("general"),
   subscriptionTier: text("subscription_tier").notNull().default("free"),
   areaCode: text("area_code"),
+  // What the user sells (vendors) or organizes (event coordinators). Picked
+  // in setup and editable on the profile; drives the per-category vendor
+  // tally on the organizer manage page. Null = "Uncategorized" there.
+  category: text("category"),
   bio: text("bio"),
   businessName: text("business_name"),
   stripeCustomerId: text("stripe_customer_id"),
@@ -134,6 +138,19 @@ export const eventMaps = pgTable("event_maps", {
   mapData: jsonb("map_data").notNull().default("{}"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Per-event organizer costs, logged on the event manage page (Go To Market).
+// One row per cost entry; category is one of the fixed EVENT_COST_CATEGORIES
+// values, with a free-text label when the category is "custom".
+export const eventCosts = pgTable("event_costs", {
+  id: serial("id").primaryKey(),
+  eventId: integer("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+  category: text("category").notNull(),
+  customLabel: text("custom_label"),
+  amountCents: integer("amount_cents").notNull().default(0),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const vendorRegistrations = pgTable("vendor_registrations", {
@@ -355,6 +372,7 @@ export type CreateMessageRequest = InsertMessage;
 export type AdminSetting = typeof adminSettings.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type EventMap = typeof eventMaps.$inferSelect;
+export type EventCost = typeof eventCosts.$inferSelect;
 export type VendorRegistration = typeof vendorRegistrations.$inferSelect;
 export type TermsAcceptance = typeof termsAcceptances.$inferSelect;
 export type ProfileView = typeof profileViews.$inferSelect;
