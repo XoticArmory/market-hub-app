@@ -48,6 +48,35 @@ export const PRO_TIERS = {
   vendor_pro: { label: 'VendorGrid Pro', price: 1495, displayPrice: '$14.95' },
 } as const;
 
+// Vendor categories — profile-level (user_profiles.category). Vendors pick
+// one in setup and on their profile; organizers see the tally per category
+// on the event manage page. "Event Coordinator" covers organizers so the
+// same list works for every profile type.
+export const VENDOR_CATEGORIES = [
+  "Baked Goods & Food",
+  "Crafts & Handmade",
+  "Jewelry",
+  "Art & Photography",
+  "Clothing & Accessories",
+  "Home & Decor",
+  "Health & Beauty",
+  "Toys & Games",
+  "Plants & Garden",
+  "Services",
+  "Other",
+  "Event Coordinator",
+] as const;
+
+// Organizer cost categories for the per-event cost log on the manage page.
+// "custom" entries carry a free-text label typed by the organizer.
+export const EVENT_COST_CATEGORIES = [
+  { value: "space_rental", label: "Event space rental" },
+  { value: "marketing", label: "Marketing" },
+  { value: "supplies", label: "Supplies" },
+  { value: "decorations", label: "Decorations" },
+  { value: "custom", label: "Custom" },
+] as const;
+
 export const api = {
   profile: {
     get: { method: 'GET' as const, path: '/api/profile' as const, responses: { 200: z.any() } },

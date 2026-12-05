@@ -8,10 +8,11 @@ import {
   vendorItemCogs, vendorEventOverhead, documents, eventDocuments, userFiles, directMessages, ghostEventAccess,
   vendorItemCogs, vendorEventOverhead, documents, eventDocuments, userFiles, directMessages,
   eventClaimRequests,
+  eventCosts,
   type Event, type InsertEvent, type VendorPost, type InsertVendorPost,
   type Message, type InsertMessage, type EventDate, type EventAttendance,
   type UserProfile, type InsertUserProfile, type AdminSetting,
-  type Notification, type EventMap, type VendorRegistration,
+  type Notification, type EventMap, type EventCost, type VendorRegistration,
   type VendorInventoryItem, type InsertVendorInventory,
   type RoadmapItem, type InsertRoadmapItem,
   type VendorCatalogItem, type InsertVendorCatalog, type VendorCatalogAssignment,
@@ -107,6 +108,11 @@ export interface IStorage {
   // Event Maps
   getEventMap(eventId: number): Promise<EventMap | undefined>;
   upsertEventMap(eventId: number, mapData: any): Promise<EventMap>;
+
+  // Event Costs (organizer cost log on the manage page)
+  getEventCosts(eventId: number): Promise<EventCost[]>;
+  createEventCost(data: Omit<EventCost, 'id' | 'createdAt'>): Promise<EventCost>;
+  deleteEventCost(id: number, eventId: number): Promise<void>;
 
   // Vendor Registrations
   getBulkApprovedRegistrationCounts(eventIds: number[]): Promise<Map<number, number>>;
@@ -722,6 +728,22 @@ export class DatabaseStorage implements IStorage {
       .onConflictDoUpdate({ target: eventMaps.eventId, set: { mapData, updatedAt: new Date() } })
       .returning();
     return m;
+  }
+
+  // ---- Event Costs (organizer cost log on the manage page) ----
+  async getEventCosts(eventId: number): Promise<EventCost[]> {
+    return await db.select().from(eventCosts)
+      .where(eq(eventCosts.eventId, eventId))
+      .orderBy(desc(eventCosts.createdAt));
+  }
+
+  async createEventCost(data: Omit<EventCost, 'id' | 'createdAt'>): Promise<EventCost> {
+    const [c] = await db.insert(eventCosts).values(data).returning();
+    return c;
+  }
+
+  async deleteEventCost(id: number, eventId: number): Promise<void> {
+    await db.delete(eventCosts).where(and(eq(eventCosts.id, id), eq(eventCosts.eventId, eventId)));
   }
 
   // ---- Vendor Registrations ----
