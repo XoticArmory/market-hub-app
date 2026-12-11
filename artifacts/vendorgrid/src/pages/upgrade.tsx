@@ -246,7 +246,7 @@ export default function UpgradePage() {
                     onClick={() => handleUpgrade(id)}
                     data-testid={`button-upgrade-${id}`}
                   >
-                    {isAuthenticated ? `Get ${label}` : "Login to Subscribe"}
+                    {isAuthenticated ? `Get ${label}` : "Sign up to Subscribe"}
                     <ArrowRight className="ml-2 w-4 h-4" />
                   </Button>
                 )}
@@ -256,6 +256,19 @@ export default function UpgradePage() {
         })}
         </div>
       </div>
+
+      {/* Free-account escape hatch — never route a new account into checkout
+          without a visible way to stay free. No checkout=1 here. */}
+      {!hasActivePro && (
+        <div className="text-center space-y-1">
+          <p className="text-sm">
+            <a href={isAuthenticated ? "/" : "/auth?mode=signup"} className="font-semibold text-primary hover:underline" data-testid="link-continue-free">
+              Continue with a free account
+            </a>
+          </p>
+          <p className="text-xs text-muted-foreground">Free accounts can also register for vendor spaces; a 0.5% fee applies where VendorGrid handles payment.</p>
+        </div>
+      )}
 
       {/* Admin Access Code */}
       {isAuthenticated && (

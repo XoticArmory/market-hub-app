@@ -100,6 +100,14 @@ function isPro(profile: any): boolean {
     && profile.subscriptionStatus === 'active';
 }
 
+// Ownership unlocks the event-owner tools (connect, analytics) for a free
+// user: a claimed/transferred market's owner gets full access to all tools
+// for that event, even without Pro. Non-owners gain nothing from this.
+async function ownsAnyEvent(userId: string): Promise<boolean> {
+  const owned = await storage.getEventsByOwner(userId);
+  return owned.length > 0;
+}
+
 // ZIP prefix -> state abbreviation (same ranges as the frontend's
 // zip-to-state table, which the board's state filter uses). Shared by the
 // locations sitemap and the /api/events/states endpoint so the two can
@@ -529,7 +537,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!event) return res.status(404).json({ message: "Event not found." });
     const profile = await storage.getUserProfile(userId);
     if (event.createdBy !== userId && !profile?.isAdmin) return res.status(403).json({ message: "Only the event owner can attach documents." });
-    if (!isPro(profile) && !profile?.isAdmin) return res.status(403).json({ message: "Pro subscription required to edit events." });
     if (!req.file) return res.status(400).json({ message: "Choose a document to upload." });
     const visibility = String(req.body.visibility || "public");
     if (!EVENT_DOCUMENT_VISIBILITIES.has(visibility)) return res.status(400).json({ message: "Invalid document visibility." });
@@ -1055,7 +1062,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const profile = await storage.getUserProfile(userId);
     const isAdmin = profile?.isAdmin === true;
     if (event.createdBy !== userId && !isAdmin) return res.status(403).json({ message: "Forbidden" });
-    if (!isPro(profile) && !isAdmin) return res.status(403).json({ message: "Pro subscription required to edit events." });
     const allowed = ['title', 'description', 'location', 'areaCode', 'date', 'endTime', 'vendorSpaces', 'boothWidth', 'boothDepth', 'spotPrice', 'registrationCode', 'vendorRegistrationType', 'vendorRegistrationUrl', 'contactEmail', 'eventWebsiteUrl', 'category', 'bannerUrl', 'showApplicantsPublic'];
     const data: Record<string, any> = {};
     for (const key of allowed) {
@@ -1189,7 +1195,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       await storage.createNotification({
         userId: claim.userId, type: 'claim',
         title: 'Your listing claim was approved',
-        message: `You now own "${event.title}" on VendorGrid — you can edit its details and manage vendor applications.`,
+        message: `You now own "${event.title}" on VendorGrid — you have full access to all tools for this event: edit its details, build its map, connect Stripe or Square, manage vendors, view analytics, generate its market report, and cancel if needed.`,
         eventId: claim.eventId,
       });
     } catch (e) { console.error('Failed to notify claim approval', e); }
@@ -1822,7 +1828,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const profile = await storage.getUserProfile(userId);
     const isAdmin = profile?.isAdmin === true;
     if (event.createdBy !== userId && !isAdmin) return res.status(403).json({ message: "Forbidden" });
-    if (!isPro(profile) && !isAdmin) return res.status(403).json({ message: "Pro subscription required to change event banners." });
     const { bannerUrl } = req.body;
     await storage.updateEventBanner(eventId, bannerUrl || null);
     res.json({ success: true });
@@ -1836,7 +1841,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const profile = await storage.getUserProfile(userId);
     const isAdmin = profile?.isAdmin === true;
     if (event.createdBy !== userId && !isAdmin) return res.status(403).json({ message: "Forbidden" });
-    if (!isPro(profile) && !isAdmin) return res.status(403).json({ message: "Pro subscription required to cancel events." });
     if (event.canceledAt) return res.status(400).json({ message: "Event is already canceled" });
 
     await storage.cancelEvent(eventId);
@@ -1894,7 +1898,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (event.status === 'ghost' && !(await canAccessGhost(event, userId))) return res.status(404).json({ message: "Event not found" });
     const profile = await storage.getUserProfile(userId);
     if (event.createdBy !== userId && !profile?.isAdmin) return res.status(403).json({ message: "Forbidden" });
-    if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required." });
     const { name, description, email, matchedUserId, sendNotification } = req.body;
     if (!name?.trim()) return res.status(400).json({ message: "Vendor name is required" });
     const verificationCode = sendNotification && matchedUserId
@@ -1955,7 +1958,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
     const ownerProfile = await storage.getUserProfile(ownerId);
     if (event.createdBy !== ownerId && !ownerProfile?.isAdmin) return res.status(403).json({ message: "Forbidden" });
-    if (!isPro(ownerProfile)) return res.status(403).json({ message: "Pro subscription required." });
 
     const vendorProfile = await storage.getUserProfile(vendorId);
     const isVendorProUser = (vendorProfile?.subscriptionStatus === 'active' && (vendorProfile?.subscriptionTier === 'vendor_pro' || vendorProfile?.subscriptionTier === 'event_owner_pro')) || vendorProfile?.isAdmin === true;
@@ -2462,9 +2464,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (event.createdBy !== userId && !profile?.isAdmin) {
       return res.status(403).json({ message: "Only the event owner can edit the map." });
     }
-    if (!isPro(profile) && !profile?.isAdmin) {
-      return res.status(403).json({ message: "Pro subscription required to create event maps." });
-    }
     const { mapData } = req.body;
     const saved = await storage.upsertEventMap(eventId, mapData);
     res.json(saved);
@@ -2650,8 +2649,6 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (!event) return res.status(404).json({ message: "Event not found" });
 
     const profile = await storage.getUserProfile(userId);
-    const isVendorProCheck = isPro(profile);
-    if (!isVendorProCheck) return res.status(403).json({ message: "Vendor Pro subscription required to register for vendor spaces." });
 
     const existing = await storage.getVendorRegistrationForUser(eventId, userId);
     if (existing) return res.status(409).json({ message: "You are already registered for this event." });
@@ -3392,8 +3389,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const { userId } = req.params;
     const requesterProfile = await storage.getUserProfile(requesterId);
     const isAdmin = requesterProfile?.isAdmin === true;
-    // Admins can view anyone's analytics; Pro users can only view their own
-    if (!isAdmin && !(isPro(requesterProfile) && requesterId === userId)) {
+    // Admins can view anyone's analytics; anyone can view their own, but
+    // only Pro users and users who own at least one event may use it — a
+    // claimed market's free owner gets analytics for their market.
+    if (!isAdmin && requesterId !== userId) {
+      return res.status(403).json({ message: "Pro subscription required to view analytics." });
+    }
+    if (!isAdmin && !isPro(requesterProfile) && !(await ownsAnyEvent(requesterId))) {
       return res.status(403).json({ message: "Pro subscription required to view analytics." });
     }
     const ownerEvents = await storage.getEventsByOwner(userId);
@@ -3452,7 +3454,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     const userId = req.user.claims.sub;
     const profile = await storage.getUserProfile(userId);
     if (!profile) return res.status(404).json({ message: "Profile not found" });
-    if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required" });
+    if (!isPro(profile) && !(await ownsAnyEvent(userId))) return res.status(403).json({ message: "Pro subscription required" });
     res.json({
       stripe: profile.stripeConnectAccountId ? {
         accountId: profile.stripeConnectAccountId,
@@ -3469,7 +3471,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post('/api/connect/stripe/start', isAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const profile = await storage.getUserProfile(userId);
-    if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required" });
+    if (!isPro(profile) && !(await ownsAnyEvent(userId))) return res.status(403).json({ message: "Pro subscription required" });
     const stripe = getStripe();
     if (!stripe) return res.status(503).json({ message: "Stripe not configured." });
     try {
@@ -3542,7 +3544,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.delete('/api/connect/stripe', isAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const profile = await storage.getUserProfile(userId);
-    if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required" });
+    if (!isPro(profile) && !(await ownsAnyEvent(userId))) return res.status(403).json({ message: "Pro subscription required" });
     await storage.upsertUserProfile(userId, { stripeConnectAccountId: undefined as any, stripeConnectOnboarded: false });
     res.json({ ok: true });
   });
@@ -3551,7 +3553,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post('/api/connect/square', isAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const profile = await storage.getUserProfile(userId);
-    if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required" });
+    if (!isPro(profile) && !(await ownsAnyEvent(userId))) return res.status(403).json({ message: "Pro subscription required" });
     const { accessToken, locationId } = req.body;
     if (!accessToken || !locationId) return res.status(400).json({ message: "Access token and location ID are required" });
     // Verify credentials by calling Square API
@@ -3571,7 +3573,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.delete('/api/connect/square', isAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const profile = await storage.getUserProfile(userId);
-    if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required" });
+    if (!isPro(profile) && !(await ownsAnyEvent(userId))) return res.status(403).json({ message: "Pro subscription required" });
     await storage.upsertUserProfile(userId, { squareAccessToken: undefined as any, squareLocationId: undefined as any });
     res.json({ ok: true });
   });
@@ -4169,18 +4171,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (isNaN(eventId)) return res.status(400).json({ message: "Invalid event ID" });
 
       const profile = await storage.getUserProfile(userId);
-      if (!isPro(profile)) return res.status(403).json({ message: "Pro subscription required" });
-
       const event = await storage.getEvent(eventId);
       if (!event) return res.status(404).json({ message: "Event not found" });
-
-      if (new Date(event.date) > new Date()) {
-        return res.status(400).json({ message: "Report can only be generated after the event date has passed" });
-      }
 
       // Determine role: event owner/admin generate for all eligible Pro vendors;
       // vendors must have catalog assignments at this event and generate only for themselves.
       const callerIsOwner = event.createdBy === userId || profile?.isAdmin === true;
+      // Owners may generate their market's report without Pro; vendors still need Pro.
+      if (!isPro(profile) && !callerIsOwner) return res.status(403).json({ message: "Pro subscription required" });
+
+      if (new Date(event.date) > new Date()) {
+        return res.status(400).json({ message: "Report can only be generated after the event date has passed" });
+      }
 
       if (!callerIsOwner) {
         const assignments = await storage.getCatalogAssignmentsForEvent(eventId, userId);

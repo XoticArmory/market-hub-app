@@ -335,6 +335,11 @@ export default function Home() {
             <Link href="/chat" className="px-6 py-3.5 rounded-xl bg-[#fff3e7] text-[#412b22] font-semibold hover:bg-[#ffe3c9] transition-all duration-200">
               Join the Chat
             </Link>
+            {!isAuthenticated && (
+              <Link href="/auth?mode=signup" className="px-6 py-3.5 rounded-xl bg-white/10 text-[#fff8ef] font-semibold border border-white/25 hover:bg-white/20 transition-all duration-200">
+                Sign up free
+              </Link>
+            )}
           </div>
         </div>
       </section>

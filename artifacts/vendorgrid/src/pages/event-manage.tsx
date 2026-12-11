@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   ArrowLeft, Store, Map as MapIcon, Users, CreditCard, Wallet, Trash2,
-  Loader2, AlertCircle, LogIn, Crown, ThumbsUp, ThumbsDown, Plus,
+  Loader2, AlertCircle, LogIn, ThumbsUp, ThumbsDown, Plus,
   CheckCircle2, Eye,
 } from "lucide-react";
 
@@ -62,9 +62,6 @@ export default function EventManagePage() {
   const { data: registrations = [] } = useEventRegistrations(eventId);
 
   const isOwnerOrAdmin = !!event && (event.createdBy === user?.id || profile?.isAdmin === true);
-  const isProOwner = profile?.isAdmin === true ||
-    ((profile?.subscriptionTier === "vendor_pro" || profile?.subscriptionTier === "event_owner_pro") &&
-      profile?.subscriptionStatus === "active");
 
   const approveApplication = useApproveApplication(eventId);
   const rejectApplication = useRejectApplication(eventId);
@@ -276,16 +273,7 @@ export default function EventManagePage() {
             <MapIcon className="w-5 h-5 text-primary" />Event Map
           </h2>
           <p className="text-sm text-muted-foreground mb-4">Build the floor plan and assign vendor spots. Booked spots show the vendor's name.</p>
-          {isProOwner ? (
-            <EventMapEditor eventId={eventId} registrations={registrations} />
-          ) : (
-            <div className="p-6 bg-card border border-border/60 rounded-2xl text-center">
-              <Crown className="w-8 h-8 text-primary mx-auto mb-3" />
-              <p className="font-semibold mb-1">Event maps are a Pro feature</p>
-              <p className="text-sm text-muted-foreground mb-4">Upgrade to Pro to build a map for this market.</p>
-              <Button asChild className="rounded-xl"><Link href="/upgrade">Upgrade to Pro</Link></Button>
-            </div>
-          )}
+          <EventMapEditor eventId={eventId} registrations={registrations} />
         </section>
 
         {/* 2. Vendors */}
@@ -384,14 +372,7 @@ export default function EventManagePage() {
             <CreditCard className="w-5 h-5 text-primary" />Payments
           </h2>
           <p className="text-sm text-muted-foreground mb-4">Connect a payment processor so vendors can pay for spaces directly to you.</p>
-          {connectStatus?.proRequired ? (
-            <div className="p-6 bg-card border border-border/60 rounded-2xl text-center">
-              <Crown className="w-8 h-8 text-primary mx-auto mb-3" />
-              <p className="font-semibold mb-1">Connecting Stripe or Square requires Pro</p>
-              <p className="text-sm text-muted-foreground mb-4">Upgrade to Pro to take vendor payments through VendorGrid.</p>
-              <Button asChild className="rounded-xl"><Link href="/upgrade">Upgrade to Pro</Link></Button>
-            </div>
-          ) : connectStatus === null ? (
+          {connectStatus === null ? (
             <div className="p-6 bg-card border border-border/60 rounded-2xl text-center">
               <p className="text-sm text-muted-foreground">Couldn't load your payment connections. You can manage them on your <Link href="/profile?tab=payments" className="text-primary hover:underline">profile payments tab</Link>.</p>
             </div>
