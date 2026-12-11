@@ -285,9 +285,14 @@ export function AppSidebar({ contactOpen, setContactOpen }: { contactOpen: boole
               </button>
             </div>
           ) : (
-            <a href="/auth" className="flex items-center justify-center gap-2 w-full py-3 px-4 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all duration-200" data-testid="link-login">
-              <LogIn className="w-4 h-4" /><span>Sign In</span>
-            </a>
+            <div className="flex flex-col gap-2">
+              <a href="/auth" className="flex items-center justify-center gap-2 w-full py-3 px-4 bg-primary text-primary-foreground rounded-xl font-semibold hover:bg-primary/90 transition-all duration-200" data-testid="link-login">
+                <LogIn className="w-4 h-4" /><span>Sign In</span>
+              </a>
+              <a href="/auth?mode=signup" className="flex items-center justify-center w-full py-2 text-sm font-semibold text-primary hover:underline" data-testid="link-signup-free">
+                Sign up free
+              </a>
+            </div>
           )}
         </SidebarFooter>
       </Sidebar>
