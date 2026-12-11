@@ -77,7 +77,7 @@ export default function OrganizersPage() {
             <p className="mt-6 max-w-xl text-base leading-relaxed text-[#f1d9c8] sm:text-lg">VendorGrid helps neighborhood market organizers list events, take vendor applications, and collect registration payments, with no commission to us on registrations. And if you sell at markets, the same membership manages your inventory, shows off your wares with photos, and alerts you when a new event opens near you.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               {cta("post-event-hero", "Post an event", postEventHref, `${base} bg-[#fff3e7] text-[#412b22] hover:bg-[#ffe3c9]`, true)}
-              {cta("start-trial-hero", "Start free trial", startTrialHref, `${base} border border-[#d9b9a1]/50 text-[#fff3e7] hover:bg-[#583c2f]`)}
+              {cta("start-trial-hero", "Start 14-day free trial", startTrialHref, `${base} border border-[#d9b9a1]/50 text-[#fff3e7] hover:bg-[#583c2f]`)}
             </div>
             <p className="mt-4 text-xs text-[#d9b9a1]">Browse this page freely. No sign-in needed to read on.</p>
           </div>
@@ -143,7 +143,7 @@ export default function OrganizersPage() {
               ))}
             </ul>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              {cta("start-trial-pricing", "Start free trial", startTrialHref, primary, true)}
+              {cta("start-trial-pricing", "Start 14-day free trial", startTrialHref, primary, true)}
               {cta("post-event-pricing", "Post an event", postEventHref, secondary)}
             </div>
             <p className="mt-5 text-xs leading-relaxed text-muted-foreground">Standard Stripe or Square processing fees still apply. Vendor-side fees depend on plan and registration code.</p>

@@ -69,7 +69,11 @@ export default function AuthPage() {
         if (data.session) {
           await exchangeToken(data.session.access_token);
         } else {
-          setSuccess("Check your email to confirm your account. After confirmation, you'll continue to your selected Pro plan.");
+          setSuccess(
+            nextParam.startsWith("/upgrade")
+              ? "Check your email to confirm your account. After confirmation, you'll continue to your selected Pro plan."
+              : "Check your email to confirm your account. After confirmation, you'll be signed in to your free account."
+          );
           setResendCooldown(60);
           setMode("login");
         }
@@ -175,6 +179,9 @@ export default function AuthPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="p-8 space-y-4">
+            {mode === "signup" && (
+              <p className="text-center text-sm font-medium text-primary">Free forever — no credit card required</p>
+            )}
             {mode === "signup" && (
               <div className="grid grid-cols-2 gap-3">
                 <div>

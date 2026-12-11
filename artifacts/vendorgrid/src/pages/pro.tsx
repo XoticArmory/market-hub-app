@@ -30,7 +30,7 @@ const featureGroups: { title: string; features: Feature[] }[] = [
     title: "For vendors",
     features: [
       { name: "Vendor business profile", free: null, pro: "Included" },
-      { name: "Register for vendor spaces in VendorGrid", detail: "External organizer registration options may still be available", free: null, pro: "Included" },
+      { name: "Register for vendor spaces in VendorGrid", detail: "A 0.5% platform fee applies where VendorGrid handles payment", free: "Included", pro: "Included" },
       { name: "Create a vendor listing / card", detail: "Showcase your work with up to 10 photos", free: null, pro: "Included" },
       { name: "Inventory and catalog tools", detail: "Variants, allocations, sales, COGS, and reporting", free: null, pro: "Included" },
       { name: "Profile and inventory analytics", free: null, pro: "Included" },
@@ -117,9 +117,14 @@ export default function ProPage() {
       );
     }
     return (
-      <Link href={isAuthenticated ? "/upgrade" : "/auth?mode=signup&next=%2Fupgrade"} className={classes} data-testid={`link-upgrade-pro-${placement}`}>
-        {isAuthenticated ? "Choose a Pro plan" : "Sign in to choose a plan"} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </Link>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link href={isAuthenticated ? "/upgrade" : "/auth?mode=signup&next=%2Fupgrade"} className={classes} data-testid={`link-upgrade-pro-${placement}`}>
+          {isAuthenticated ? "Choose a Pro plan" : "Sign in to choose a plan"} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+        <Link href="/auth?mode=signup" className={`text-sm font-semibold underline underline-offset-4 ${inverse ? "text-[#fff3e7] hover:text-white" : "text-primary hover:text-primary/80"}`} data-testid={`link-free-pro-${placement}`}>
+          Continue with Free
+        </Link>
+      </div>
     );
   };
 
@@ -266,7 +271,7 @@ export default function ProPage() {
           </AccordionItem>
           <AccordionItem value="free">
             <AccordionTrigger data-testid="button-pro-faq-free" className="min-h-16 text-left font-semibold hover:no-underline hover:text-primary">What can I do for free?</AccordionTrigger>
-            <AccordionContent className="text-sm leading-relaxed text-muted-foreground">Browse events and public event maps and vendor cards, and receive in-app new-event alerts for your base profile area. You can also follow an organizer’s external registration instructions where offered.</AccordionContent>
+            <AccordionContent className="text-sm leading-relaxed text-muted-foreground">Browse events and public event maps and vendor cards, receive in-app new-event alerts for your base profile area, and apply and register for vendor spaces in VendorGrid (a 0.5% platform fee applies where VendorGrid handles payment). You can also follow an organizer’s external registration instructions where offered.</AccordionContent>
           </AccordionItem>
           <AccordionItem value="who">
             <AccordionTrigger data-testid="button-pro-faq-who" className="min-h-16 text-left font-semibold hover:no-underline hover:text-primary">Who is Pro for?</AccordionTrigger>

@@ -818,8 +818,9 @@ export default function EventDetail() {
   const isOwner = realIsOwner;
   const isVendorPro = ((profile?.subscriptionTier === "vendor_pro" || profile?.subscriptionTier === "event_owner_pro") && profile?.subscriptionStatus === "active") || profile?.isAdmin === true;
   const isAdmin = profile?.isAdmin === true;
-  const isEventOwnerPro = isAdmin || ((profile?.subscriptionTier === "vendor_pro" || profile?.subscriptionTier === "event_owner_pro") && profile?.subscriptionStatus === "active");
-  const canManageEvent = isAdmin || (isOwner && isEventOwnerPro);
+  // A claimed/transferred market's owner gets full access to all tools for
+  // that event, even on a free account — ownership, not Pro, is the gate.
+  const canManageEvent = isAdmin || isOwner;
   // Listing-claim status for signed-in non-owners (drives the Claim button).
   const { data: claimStatus } = useClaimStatus(eventId, isAuthenticated && !isOwner);
   const submitClaim = useSubmitClaim(eventId);
@@ -892,7 +893,7 @@ export default function EventDetail() {
   // VendorGrid-managed registration routes through sign-in.
   const showDirectApplyCta = !isOwner && !event?.canceledAt && (isExternalReg || isFormReg || isEmailReg || isPhoneReg);
   const showAuthApplyCta = !isOwner && !event?.canceledAt && !isAuthenticated && !showDirectApplyCta && (isVendorGridReg || !regType);
-  const showProRegisterCta = isVendorPro && !isOwner && !event?.canceledAt && !alreadyRegistered && !myPost && isVendorGridReg && vendorSpacesLeft > 0;
+  const showRegisterCta = isAuthenticated && !isOwner && !event?.canceledAt && !alreadyRegistered && !myPost && isVendorGridReg && vendorSpacesLeft > 0;
   const renderApplyButton = (className: string, testid: string) => {
     if (showDirectApplyCta) {
       if (isExternalReg || isFormReg) {
@@ -918,11 +919,11 @@ export default function EventDetail() {
     if (showAuthApplyCta) {
       return (
         <Button asChild className={className} data-testid={testid}>
-          <a href="/auth">Apply now</a>
+          <a href={`/auth?mode=signup&next=${encodeURIComponent(`/events/${eventId}`)}`}>Apply now</a>
         </Button>
       );
     }
-    if (showProRegisterCta) {
+    if (showRegisterCta) {
       return (
         <Button className={className} onClick={() => setRegisterDialogOpen(true)} data-testid={testid}>
           <ShieldCheck className="w-4 h-4" />Apply now
@@ -931,14 +932,14 @@ export default function EventDetail() {
     }
     return null;
   };
-  const applyCta = (showDirectApplyCta || showAuthApplyCta || showProRegisterCta) ? (
+  const applyCta = (showDirectApplyCta || showAuthApplyCta || showRegisterCta) ? (
     <span className="flex flex-wrap items-center gap-3">
       {renderApplyButton("rounded-xl gap-2 px-6 h-11 text-base", "button-apply-primary")}
       {(isExternalReg || isFormReg) && (
         <span className="text-xs text-muted-foreground">You&rsquo;ll continue to the organizer&rsquo;s site to apply.</span>
       )}
       {showAuthApplyCta && (
-        <span className="text-xs text-muted-foreground">Sign in to complete your application.</span>
+        <span className="text-xs text-muted-foreground">Sign in or create a free account to complete your application.</span>
       )}
     </span>
   ) : null;
@@ -1379,8 +1380,8 @@ export default function EventDetail() {
                 ) : null
               )}
 
-              {/* Vendor Registration — VendorGrid-managed, Vendor Pro only */}
-              {isVendorPro && !isOwner && !event.canceledAt && !alreadyRegistered && !myPost && isVendorGridReg && (
+              {/* Vendor Registration — VendorGrid-managed, any signed-in account */}
+              {isAuthenticated && !isOwner && !event.canceledAt && !alreadyRegistered && !myPost && isVendorGridReg && (
                 vendorSpacesLeft > 0 ? (
                   <Button
                     size="default"
@@ -1397,8 +1398,8 @@ export default function EventDetail() {
                 )
               )}
 
-              {/* Fallback: no registration type set, Pro users only */}
-              {isVendorPro && !isOwner && !event.canceledAt && !alreadyRegistered && !myPost && !isVendorGridReg && !isExternalReg && !isFormReg && !isEmailReg && !isPhoneReg && (
+              {/* Fallback: no registration type set */}
+              {isAuthenticated && !isOwner && !event.canceledAt && !alreadyRegistered && !myPost && !isVendorGridReg && !isExternalReg && !isFormReg && !isEmailReg && !isPhoneReg && (
                 <Button
                   size="default"
                   className="rounded-xl gap-2"
@@ -1466,17 +1467,17 @@ export default function EventDetail() {
               )}
 
               {/* Application status badges for form-based events */}
-              {isVendorPro && !isOwner && isFormReg && myRegistration?.status === 'awaiting_approval' && (
+              {isAuthenticated && !isOwner && isFormReg && myRegistration?.status === 'awaiting_approval' && (
                 <Badge variant="outline" className="gap-1.5 text-amber-600 border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-1.5" data-testid="badge-application-pending">
                   <Clock3 className="w-3.5 h-3.5" />Application Pending
                 </Badge>
               )}
-              {isVendorPro && !isOwner && isFormReg && myRegistration?.status === 'approved' && (
+              {isAuthenticated && !isOwner && isFormReg && myRegistration?.status === 'approved' && (
                 <Badge variant="outline" className="gap-1.5 text-green-600 border-green-300 bg-green-50 dark:bg-green-950/30 px-3 py-1.5" data-testid="badge-application-approved">
                   <CheckCircle className="w-3.5 h-3.5" />Application Approved
                 </Badge>
               )}
-              {isVendorPro && !isOwner && isFormReg && myRegistration?.status === 'rejected' && (
+              {isAuthenticated && !isOwner && isFormReg && myRegistration?.status === 'rejected' && (
                 <Badge variant="outline" className="gap-1.5 text-red-600 border-red-300 bg-red-50 dark:bg-red-950/30 px-3 py-1.5" data-testid="badge-application-rejected">
                   <X className="w-3.5 h-3.5" />Application Not Approved
                 </Badge>
@@ -1556,8 +1557,8 @@ export default function EventDetail() {
                 </DialogContent>
               </Dialog>
 
-              {/* Generate Market Day Report — Pro users after event ends */}
-              {isAuthenticated && (isVendorPro || isEventOwnerPro) && new Date(event.date) < new Date() && (
+              {/* Generate Market Day Report — event owner or Pro users after event ends */}
+              {isAuthenticated && (isOwner || isVendorPro || isAdmin) && new Date(event.date) < new Date() && (
                 <Button
                   size="default"
                   variant="outline"
@@ -1668,7 +1669,10 @@ export default function EventDetail() {
                         {spotPrice > 0 ? (
                           <div className="p-4 bg-muted/50 rounded-xl space-y-2 text-sm">
                             <div className="flex justify-between"><span>Space fee:</span><strong>${spotPriceDollars}</strong></div>
-                            <div className="flex justify-between font-bold border-t border-border/50 pt-2"><span>Total due:</span><strong>${spotPriceDollars}</strong></div>
+                            {!isVendorPro && platformFee > 0 && (
+                              <div className="flex justify-between"><span>Platform fee (0.5%):</span><strong>${platformFeeDollars}</strong></div>
+                            )}
+                            <div className="flex justify-between font-bold border-t border-border/50 pt-2"><span>Total due:</span><strong>${totalDollars}</strong></div>
                           </div>
                         ) : (
                           <div className="flex items-center gap-2 p-3 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-sm text-green-700 dark:text-green-300">
@@ -1804,7 +1808,7 @@ export default function EventDetail() {
       </div>
 
       {/* Sticky Apply bar — mobile only, so the main action is always in reach */}
-      {(showDirectApplyCta || showAuthApplyCta || showProRegisterCta) && (
+      {(showDirectApplyCta || showAuthApplyCta || showRegisterCta) && (
         <div className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-background/95 backdrop-blur px-4 py-3 md:hidden" data-testid="bar-apply-sticky">
           {renderApplyButton("w-full rounded-xl gap-2 h-11", "button-apply-sticky")}
         </div>
